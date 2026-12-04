@@ -1,134 +1,82 @@
 
-\documentclass[a4paper,11pt]{article}
+\documentclass{article}
 \usepackage[margin=1in]{geometry}
-\usepackage{listings}
-\usepackage{color}
 \usepackage{graphicx}
 \usepackage{hyperref}
+\usepackage[utf8]{inputenc}
 
-\definecolor{codegray}{rgb}{0.5,0.5,0.5}
-\definecolor{codepurple}{rgb}{0.58,0,0.82}
-\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
-
-\lstdefinestyle{mystyle}{
-    backgroundcolor=\color{backcolour},
-    commentstyle=\color{codegray},
-    keywordstyle=\color{blue},
-    numberstyle=\tiny\color{codegray},
-    stringstyle=\color{codepurple},
-    basicstyle=\ttfamily\footnotesize,
-    breakatwhitespace=false,
-    breaklines=true,
-    captionpos=b,
-    keepspaces=true,
-    numbers=left,
-    numbersep=5pt,
-    showspaces=false,
-    showstringspaces=false,
-    showtabs=false,
-    tabsize=2
-}
-
-\lstset{style=mystyle}
+\title{Dynamics \& Control Learning Project}
+\author{Generated Documentation}
+\date{\today}
 
 \begin{document}
-
-\title{Dynamics \& Control Project Documentation}
-\author{}
-\date{\today}
 \maketitle
 
+\section*{Project Description}
 
-\section*{1. Project Structure}
+The \textbf{Dynamics \& Control Learning Project} is a hands-on Python framework designed to help users explore \textbf{classical mechanics, control theory, state estimation and numerical simulation} using modular, reusable code.
 
+\subsection*{Overview}
+This project provides implementations for:
+\begin{itemize}
+  \item \textbf{Physical systems}: mass-spring-damper, pendulum, cart-pole.
+  \item \textbf{Modelling}: automatic equations of motion from a Lagrangian (SymPy) and numerical linearization.
+  \item \textbf{Controllers}: PID (with anti-windup) and LQR, behind a common \texttt{Controller} interface.
+  \item \textbf{Estimators}: linear Kalman filter and extended Kalman filter.
+  \item \textbf{Simulation}: fixed-step RK4 or Euler integration with noise, disturbances and observers in the loop.
+  \item \textbf{Visualization}: plots of states/estimates, pendulum and cart-pole animations, interactive gain tuners.
+  \item \textbf{Report generation}: automatic creation of plots and PDF reports.
+\end{itemize}
+
+\subsection*{Purpose}
+The main goals of the project are:
+\begin{enumerate}
+  \item Teach Python programming concepts: classes, modules, abstract base classes, dataclasses.
+  \item Introduce control theory: PID and LQR control, feedback loops, linearization, system response.
+  \item Introduce state estimation: Kalman and extended Kalman filtering from noisy, partial measurements.
+  \item Practice numerical simulation: Euler and RK4 integration, collecting simulation history.
+  \item Visualize and report results: generate plots, animations, and PDF reports.
+\end{enumerate}
+
+\subsection*{Target Audience}
+\begin{itemize}
+  \item Beginner to Intermediate Python programmers learning scientific computing.
+  \item Engineering students in mechanical, electrical, or aerospace fields.
+  \item Researchers or hobbyists testing control strategies on classical systems.
+\end{itemize}
+
+\subsection*{Required Knowledge}
+\begin{itemize}
+  \item Basic Python programming (functions, classes, modules).
+  \item NumPy for numerical computation.
+  \item Mechanics and dynamics (Newton's laws, Lagrangian mechanics, mass-spring-damper, pendulum).
+  \item Control systems basics (PID, state feedback, feedback loops).
+  \item Optional: LaTeX for customizing PDF reports.
+\end{itemize}
+
+\subsection*{Learning Outcomes}
+After completing examples and exercises, users will be able to:
+\begin{itemize}
+  \item Implement new dynamic systems, controllers and estimators.
+  \item Design LQR controllers from linearized nonlinear models.
+  \item Simulate and visualize system behavior under different controllers.
+  \item Analyze system response to various inputs, noise and disturbances.
+  \item Generate professional reports summarizing simulations with plots and figures.
+\end{itemize}
+
+\section*{Project Structure}
 \begin{verbatim}
-+ systems/                 # Physical systems (Mass-Spring, Pendulum, Cart-Pole)
-+ controllers/             # Controllers (PID, etc.)
-+ simulation/              # Simulation & plotting
-+ examples/                # Example scripts
-+ report/                  # Generated PDFs & plots
-+ requirements.txt
-+ README.md
+core/          # Integrators, numerical linearization, Lagrangian physics engine
+systems/       # Mass-spring-damper, pendulum, cart-pole
+controllers/   # Controller base class, PID, LQR
+estimators/    # Kalman filter, extended Kalman filter
+simulation/    # Simulator, plotting, animations
+examples/      # Runnable example scripts
+gui/           # Interactive PID / LQR tuner (Matplotlib sliders)
+report/        # LaTeX helpers + generated PDFs and plots
+tests/         # pytest test-suite
+requirements.txt
+README.md
 \end{verbatim}
-
-
-\section*{2. Setup}
-
-\begin{lstlisting}[language=bash]
-python3 -m venv .venv
-source .venv/bin/activate
-python3 -m pip install -r requirements.txt
-\end{lstlisting}
-
-\section*{3. Running Examples}
-
-\begin{lstlisting}[language=bash]
-python3 examples/run_mass_spring.py
-python3 examples/run_pendulum.py
-python3 -m examples.run_cart_pole_full
-\end{lstlisting}
-
-\section*{4. Systems}
-
-\begin{lstlisting}[language=python]
-from systems.cart_pole import CartPole
-system = CartPole(m_cart=1.0, m_pole=0.1, l=0.5, g=9.81)
-state_dot = system.dynamics(t=0.0, state=[0,0,0.1,0], u=0.0)
-\end{lstlisting}
-
-\section*{5. Controllers}
-
-\begin{lstlisting}[language=python]
-from controllers.pid import PID
-controller = PID(kp=100, ki=10, kd=20)
-u = controller.compute(error=0.5, dt=0.001)
-\end{lstlisting}
-
-\section*{6. Simulator}
-
-\begin{lstlisting}[language=python]
-from simulation.simulator import Simulator
-sim = Simulator(system, controller)
-history = sim.run(x0=[0,0,0.1,0], dt=0.001, tf=5.0, reference=0.0)
-\end{lstlisting}
-
-\section*{7. Plotting}
-
-\begin{lstlisting}[language=python]
-from simulation.plotting import plot_history
-plot_history(history, title="Cart-Pole Simulation", show=True, save_path="report/plot.png")
-\end{lstlisting}
-
-\section*{8. 3D Animation}
-
-\begin{lstlisting}[language=python]
-from simulation.animation_3d import animate_pendulum
-animate_pendulum(history, l=0.5)
-\end{lstlisting}
-
-\section*{9. PDF Report}
-
-\begin{lstlisting}[language=python]
-plot_history(history, show=False, save_path="report/cart_pole_plot.png")
-pdflatex -output-directory=report report.tex
-\end{lstlisting}
-
-\section*{10. Testing}
-
-Add tests in the \texttt{tests/} folder. Run with:
-
-\begin{lstlisting}[language=bash]
-pytest tests/
-\end{lstlisting}
-
-\section*{11. Extending Project}
-
-- New systems: implement \texttt{dynamics(t, state, u)}  
-- New controllers: inherit \texttt{Controller} and implement \texttt{compute(error, dt)}  
-- Extend plotting and animation as needed
-
-\section*{12. Dependencies}
-
-- numpy, scipy, matplotlib, sympy
 
 \end{document}
