@@ -1,8 +1,24 @@
 
 \documentclass{article}
 \usepackage{graphicx}
+\usepackage{amsmath}
 \usepackage[margin=1in]{geometry}
 \begin{document}
-\section*{Cart-Pole Simulation}
+\section*{Cart-Pole LQR Simulation}
+Parameters: $m_c=1$\,kg, $m_p=0.1$\,kg,
+$l=0.5$\,m, $g=9.81$\,m/s$^2$.
+State $x = [x,\ \dot x,\ \theta,\ \dot\theta]^T$ with $\theta = 0$ upright.
+
+The LQR is designed on the model linearized about the upright equilibrium:
+\[
+Q = \begin{bmatrix}10 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 100 & 0 \\ 0 & 0 & 0 & 1\end{bmatrix}, \quad R = \begin{bmatrix}0.1\end{bmatrix}, \quad
+K = \begin{bmatrix}-10 & -12.1 & -78.1 & -18.7\end{bmatrix}
+\]
+Closed-loop poles: -6.40+3.25j, -6.40-3.25j, -1.34+0.99j, -1.34-0.99j.
+
+Initial state $\begin{bmatrix}0 \\ 0 \\ 0.2 \\ 0\end{bmatrix}$, reference $\begin{bmatrix}1 \\ 0 \\ 0 \\ 0\end{bmatrix}$, final state $\begin{bmatrix}0.9998 \\ -0.0001 \\ 0.0001 \\ -0.0002\end{bmatrix}$.
+
+\begin{center}
 \includegraphics[width=0.9\textwidth]{cart_pole_plot.png}
+\end{center}
 \end{document}

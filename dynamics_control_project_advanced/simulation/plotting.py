@@ -1,37 +1,50 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
-def plot_history(history, title="Simulation Results", show=True, save_path=None):
-    import matplotlib.pyplot as plt
-    import numpy as np
 
-    t = np.array(history["t"])
-    state = np.array(history["state"])
-    u = np.array(history["u"])
+def plot_history(history, title="Simulation Results", show=True, save_path=None,
+                 state_names=None, reference_index=None):
+    """Plot every state (and estimate, if any) plus the control input.
 
-    fig, axs = plt.subplots(state.shape[1]+1, 1, figsize=(8, 3*(state.shape[1]+1)))
+    reference_index -- state index whose reference should be overlaid.
+    """
+    t = np.asarray(history["t"])
+    state = np.asarray(history["state"])
+    u = np.asarray(history["u"])
+    x_hat = np.asarray(history["x_hat"]) if "x_hat" in history else None
+    n = state.shape[1]
+    names = state_names or [f"State {i}" for i in range(n)]
+
+    fig, axs = plt.subplots(n + 1, 1, figsize=(8, 2.2 * (n + 1)), sharex=True)
     fig.suptitle(title)
 
-    for i in range(state.shape[1]):
-        axs[i].plot(t, state[:, i])
-        axs[i].set_ylabel(f"State {i}")
+    for i in range(n):
+        axs[i].plot(t, state[:, i], label="true")
+        if x_hat is not None:
+            axs[i].plot(t, x_hat[:, i], "--", label="estimate")
+        if reference_index == i and "reference" in history:
+            ref = np.asarray(history["reference"], dtype=float)
+            if ref.ndim > 1:
+                ref = ref[:, i]
+            axs[i].plot(t, ref, ":", color="k", label="reference")
+        axs[i].set_ylabel(names[i])
         axs[i].grid(True)
+        if x_hat is not None or reference_index == i:
+            axs[i].legend(loc="best", fontsize="small")
 
     axs[-1].plot(t, u)
-    axs[-1].set_ylabel("Control")
+    axs[-1].set_ylabel("Control u")
     axs[-1].set_xlabel("Time [s]")
     axs[-1].grid(True)
 
-    plt.tight_layout()
+    fig.tight_layout()
 
-    # Save figure if path provided
     if save_path is not None:
-        fig.savefig(save_path)
+        fig.savefig(save_path, dpi=120)
 
     if show:
         plt.show()
     else:
         plt.close(fig)
 
-    return fig  # <<<< return the figure
-
+    return fig

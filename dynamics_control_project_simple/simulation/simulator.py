@@ -42,7 +42,7 @@ class Simulator:
             u = self.controller.compute(error, dt) if self.controller else 0.0
 
             # Select integration method (Euler or RK4)
-            if integration_method == 'rk4':
+            if integration_method in ('rk4', 'rk4_step'):
                 state = self.rk4_step(self.system.dynamics,
                                       t, state, u, dt)
             else:
@@ -54,9 +54,6 @@ class Simulator:
             history['state'].append(state.copy())
             history['u'].append(u)
             history['reference_signal'].append(ref)
-
-            # Print state for debugging
-            print(f't: {t:.4f}, state: {state}')  # Add this line
 
             # Increment time
             t += dt
