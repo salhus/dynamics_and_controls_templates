@@ -8,3 +8,6 @@ Two dynamics & control template projects:
 - `dynamics_control_project_advanced` - systems, PID/LQR, Kalman/EKF, animations,
   GUI tuner and PDF reports. See its [README](dynamics_control_project_advanced/README.md);
   its commands are run from inside that folder.
+
+- `wec_simulator` - Jupyter notebook: wave energy converter as a mass-spring-damper,
+  time-domain response, RAO and M/C/K parametric studies. See its [README](wec_simulator/README.md).
