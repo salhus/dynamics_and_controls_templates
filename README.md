@@ -9,5 +9,6 @@ Two dynamics & control template projects:
   GUI tuner and PDF reports. See its [README](dynamics_control_project_advanced/README.md);
   its commands are run from inside that folder.
 
-- `wec_simulator` - Jupyter notebook: wave energy converter as a mass-spring-damper,
-  time-domain response, RAO and M/C/K parametric studies. See its [README](wec_simulator/README.md).
+- `wec_simulator` - Jupyter notebooks: wave energy converter as a mass-spring-damper.
+  - Part 1 is a simple single-frequency introduction (time response, RAO, M/C/K studies).
+  - Part 2 covers realistic power in irregular seas and inverse design. See its [README](wec_simulator/README.md).
