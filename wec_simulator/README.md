@@ -4,6 +4,9 @@ A heaving-buoy wave energy converter (WEC), modelled as a mass-spring-damper:
 `X(s)/Fexc(s) = 1/(Ms^2 + Cs + K)`, written for engineers new to hydrodynamics and vibrations.
 Read the notebooks in order.
 
+> **No Python? Use the GUIs.** [`gui/`](gui/README.md) has both simulators as standalone HTML apps.
+> Download a file, double-click it, and it runs offline in any browser.
+
 ## 1. `01_simple_msd.ipynb`: the basics in simple terms
 - Inputs are user-set M, C, K and a single sine-wave force `Fexc = A sin(wt)`, where you choose `w`.
 - It shows 100 s of `x(t)` and `xdot(t)`, and the RAO with a numerical check.
