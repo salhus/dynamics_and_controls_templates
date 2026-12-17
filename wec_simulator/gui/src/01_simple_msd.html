@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WEC Simulator 1 – Mass–Spring–Damper (single frequency)</title>
+<style>/*@CSS*/</style>
+<script>/*@PLOTLY*/</script>
+</head><body>
+<header><h1>WEC Simulator 1: mass–spring–damper, single-frequency wave</h1>
+<span>M ẍ + C ẋ + K x = A sin(ωt) · H(s) = 1/(Ms² + Cs + K) · everything runs locally in your browser</span></header>
+<div class="layout">
+<aside>
+  <h3>System</h3><div id="c_sys"></div>
+  <h3>Wave force F = A sin(ωt)</h3><div id="c_exc"></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap">
+    <button id="b_res" title="Set ω equal to the natural frequency ωn">ω = ωn (resonance)</button>
+    <button id="b_reset" class="secondary">Reset all</button></div>
+  <h3>Simulation</h3><div id="c_sim"></div>
+  <div class="note" style="font-size:12px">Drag a slider or type a value; all plots update immediately.
+    New to vibrations? Open the <b>📖 Guide</b> tab.</div>
+</aside>
+<main>
+  <div class="kpis">
+    <div class="kpi" id="k_wn"></div><div class="kpi" id="k_tn"></div><div class="kpi" id="k_z"></div>
+    <div class="kpi" id="k_ratio"></div><div class="kpi" id="k_x"></div><div class="kpi" id="k_v"></div><div class="kpi" id="k_p"></div>
+  </div>
+  <div class="tabs">
+    <button data-tab="time">1 · Time response</button><button data-tab="rao">2 · RAO</button>
+    <button data-tab="sweep">3 · Vary M / C / K</button><button data-tab="summary">4 · Summary of RAOs</button>
+    <button data-tab="power">5 · Power</button><button data-tab="guide">📖 Guide</button>
+  </div>
+
+  <section class="tab" id="tab_time">
+    <div class="note">The system starts at rest and the wave force switches on at t = 0. First there is a <b>start-up transient</b>
+      (a mix of the forcing frequency ω and the system's own frequency ωn, which can look like "beating"). Damping makes it die away
+      in roughly 4/(ζωn) seconds. After that the buoy moves at exactly ω with a constant amplitude, the <b>steady state</b>.
+      The dashed lines show the amplitude predicted by the RAO.</div>
+    <div id="p_time" class="plot tall"></div>
+    <div id="t_time" class="note"></div>
+    <button id="b_csv" class="secondary">⬇ Download time series (CSV)</button>
+  </section>
+
+  <section class="tab" id="tab_rao">
+    <div class="note"><b>RAO (Response Amplitude Operator)</b> = |H(jω)| = 1/√((K − Mω²)² + (Cω)²): metres of steady motion per newton
+      of force at each frequency. The red dots are a <b>numerical check</b>: the time-domain model is run at each of those frequencies
+      and the measured amplitude is divided by A. <b>Phase</b>: how far the motion lags the force. It is 0° well below resonance,
+      −90° at resonance (velocity in step with the force, which is best for absorbing power) and −180° well above resonance.</div>
+    <label style="font-size:13px"><input type="checkbox" id="rao_log"> log scale</label>
+    <div id="p_rao" class="plot tall"></div>
+  </section>
+
+  <section class="tab" id="tab_sweep">
+    <div class="note">Pick a parameter. It is multiplied by each factor below while the other two parameters and the force are
+      kept fixed. <b>M</b> and <b>K</b> move the resonance peak sideways (ωn = √(K/M)); <b>C</b> changes its height and width.</div>
+    <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:13px">
+      <label>Parameter <select id="sw_par"><option>M</option><option>C</option><option>K</option></select></label>
+      <label>Multipliers <input id="sw_mult" value="0.25, 0.5, 1, 2, 4" style="width:180px"></label>
+      <label><input type="checkbox" id="sw_log" checked> RAO log scale</label></div>
+    <div class="grid2"><div id="p_sw_x" class="plot"></div><div id="p_sw_rao" class="plot"></div>
+      <div id="p_sw_v" class="plot"></div><div id="p_sw_amp" class="plot"></div></div>
+    <div id="t_sweep"></div>
+  </section>
+
+  <section class="tab" id="tab_summary">
+    <div class="note">All three sweeps (using the multipliers on tab 3) side by side, then overlaid. Solid lines vary M, dashed
+      lines vary C, dotted lines vary K, and the red line is your baseline. The bottom plots show the steady amplitude at your ω, and
+      the natural frequency, against the multiplier.</div>
+    <div class="grid3"><div id="p_s_M" class="plot"></div><div id="p_s_C" class="plot"></div><div id="p_s_K" class="plot"></div></div>
+    <div class="grid3"><div id="p_s_all" class="plot"></div><div id="p_s_amp" class="plot"></div><div id="p_s_wn" class="plot"></div></div>
+  </section>
+
+  <section class="tab" id="tab_power">
+    <div class="note">The damper is the generator. It absorbs power P(t) = C·ẋ². In steady state the average is
+      P̄ = ½·C·ω²·X² and the peak is exactly 2 × P̄. There is a <b>damping trade-off</b>: too little C and the generator barely
+      pushes; too much C and the buoy hardly moves. The best value at frequency ω is C<sub>opt</sub> = |K/ω − Mω|.</div>
+    <div class="note warn">⚠️ In this simple model <i>all</i> of C counts as generator damping and the force amplitude A is fixed.
+      At exact resonance the "optimum" is therefore C → 0, with unlimited power, which is unphysical. Simulator 2 adds wave-radiation
+      damping and a force derived from the real wave and buoy, and gives realistic watts.</div>
+    <div class="grid3"><div id="p_pt" class="plot"></div><div id="p_pw" class="plot"></div><div id="p_pc" class="plot"></div></div>
+    <div id="t_power"></div>
+  </section>
+
+  <section class="tab" id="tab_guide"><div class="guide">
+    <h2>What is this?</h2>
+    <p>This is the simplest possible model of a <b>wave energy converter (WEC)</b>: a float (buoy) that bobs up and down on the waves
+    and drives a generator. Its purpose is to build intuition. Simulator 2 makes the model realistic.</p>
+    <h3>The idea in plain words</h3>
+    <table><tr><th>Physical effect</th><th>Model element</th><th>Everyday analogy</th></tr>
+      <tr><td>The buoy's inertia: it resists speeding up or slowing down</td><td><b>mass M</b> [kg]</td><td>a heavy shopping trolley</td></tr>
+      <tr><td>Buoyancy: push it down and the water pushes it back up</td><td><b>spring K</b> [N/m]</td><td>a car-suspension spring</td></tr>
+      <tr><td>The generator, or anything else that resists velocity</td><td><b>damper C</b> [N·s/m]</td><td>a shock absorber</td></tr>
+      <tr><td>The waves pushing it, over and over</td><td><b>force</b> A sin(ωt)</td><td>someone pushing a swing in rhythm</td></tr></table>
+    <p>Newton's second law (force = mass × acceleration) gives the equation of motion:</p>
+    <div class="eq">M ẍ + C ẋ + K x = A sin(ωt)</div>
+    <p>Here x is the vertical position, ẋ the velocity and ẍ the acceleration. ω is the wave's angular frequency in rad/s; the
+    period is T = 2π/ω.</p>
+    <h3>Three key ideas</h3>
+    <ol><li><b>Natural frequency</b> ωn = √(K/M). Pluck the system and it oscillates at this rate on its own.</li>
+      <li><b>Resonance.</b> When ω is close to ωn every push adds to the motion, like pushing a swing in time. The motion, and the power
+        you can harvest, become large.</li>
+      <li><b>Damping ratio</b> ζ = C / (2√(KM)) measures how strongly the damper resists. With ζ ≪ 1 you get a sharp, tall peak;
+        with ζ ≈ 1 there is no real peak.</li></ol>
+    <h3>Transfer function and RAO</h3>
+    <p>The Laplace transform turns the equation of motion into <span class="eq" style="font-size:15px">H(s) = X(s)/F(s) = 1/(Ms² + Cs + K)</span>.
+    Putting s = jω and taking the magnitude gives the <b>RAO</b>:</p>
+    <div class="eq">RAO(ω) = 1 / √((K − Mω²)² + (Cω)²)</div>
+    <p>At low frequency the spring dominates; at high frequency the mass dominates. At ω = ωn the two cancel, so only the damper
+    limits the motion. That is the resonance peak, of height ≈ 1/(C·ωn).</p>
+    <h3>Things to try</h3>
+    <ul><li>Press <b>ω = ωn</b>, then lower C. Watch the amplitude and the transient time grow.</li>
+      <li>Set ω to ½ωn and then 2ωn. Below resonance the motion follows the force (phase ≈ 0°); above it, it opposes the force (≈ −180°).</li>
+      <li>On the <b>Power</b> tab, move C through C<sub>opt</sub> and see the trade-off.</li>
+      <li>On <b>Vary M / C / K</b>, check that M and K shift the peak while C changes only its height.</li></ul>
+    <h3>How it is computed</h3>
+    <p>The time response uses a fixed-step 4th-order Runge–Kutta integrator. The RAO, phase and power curves use the exact formulas
+    above. The two are compared on the RAO tab (red dots) and in the tables. Everything runs locally in your browser; nothing is
+    sent anywhere.</p>
+  </div></section>
+</main></div>
+<div id="busy"></div>
+<script>/*@COMMON*/</script>
+<script>
+// ===================== model =====================
+function simulate(M, C, K, A, w, tEnd, x0 = 0, v0 = 0, dtOut = 0.01) {
+  // RK4 with sub-steps so that (fastest rate)*dt <= 0.1
+  const rate = Math.max(Math.sqrt(K / M), w, C / M, 1e-9);
+  const nsub = Math.max(1, Math.ceil(rate * dtOut / 0.1)), h = dtOut / nsub;
+  const n = Math.round(tEnd / dtOut) + 1;
+  const t = new Float64Array(n), x = new Float64Array(n), v = new Float64Array(n);
+  const acc = (tt, xx, vv) => (A * Math.sin(w * tt) - C * vv - K * xx) / M;
+  let X = x0, V = v0, T = 0; x[0] = X; v[0] = V;
+  for (let i = 1; i < n; i++) {
+    for (let s = 0; s < nsub; s++) {
+      const k1x = V, k1v = acc(T, X, V);
+      const k2x = V + h / 2 * k1v, k2v = acc(T + h / 2, X + h / 2 * k1x, V + h / 2 * k1v);
+      const k3x = V + h / 2 * k2v, k3v = acc(T + h / 2, X + h / 2 * k2x, V + h / 2 * k2v);
+      const k4x = V + h * k3v, k4v = acc(T + h, X + h * k3x, V + h * k3v);
+      X += h / 6 * (k1x + 2 * k2x + 2 * k3x + k4x); V += h / 6 * (k1v + 2 * k2v + 2 * k3v + k4v); T += h;
+    }
+    t[i] = i * dtOut; x[i] = X; v[i] = V; T = t[i];
+  }
+  return { t, x, v };
+}
+const rao = (w, M, C, K) => 1 / Math.hypot(K - M * w * w, C * w);
+const phase = (w, M, C, K) => -Math.atan2(C * w, K - M * w * w) * 180 / Math.PI;
+function steadyAmp(t, x, frac = 0.3) {
+  const t0 = t[t.length - 1] * (1 - frac); let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < t.length; i++) if (t[i] >= t0) { lo = Math.min(lo, x[i]); hi = Math.max(hi, x[i]); }
+  return 0.5 * (hi - lo);
+}
+const avgPower = (w, M, C, K, A) => 0.5 * C * w * w * Math.pow(A * rao(w, M, C, K), 2);
+const W_RANGE = linspace(0.05, 5.0, 800);
+
+// ===================== controls =====================
+const DEF = { M: 1000, C: 400, K: 4000, A: 1000, w: 1.5, T_END: 100, x0: 0, v0: 0 };
+addControl($("c_sys"), { id: "M", label: "Mass M", unit: "kg", min: 50, max: 20000, value: DEF.M, log: true, hint: "inertia of the buoy" });
+addControl($("c_sys"), { id: "C", label: "Damping C", unit: "N·s/m", min: 1, max: 20000, value: DEF.C, log: true, hint: "generator / shock absorber" });
+addControl($("c_sys"), { id: "K", label: "Stiffness K", unit: "N/m", min: 100, max: 100000, value: DEF.K, log: true, hint: "buoyancy spring" });
+addControl($("c_exc"), { id: "A", label: "Force amplitude A", unit: "N", min: 0, max: 10000, step: 10, value: DEF.A });
+addControl($("c_exc"), { id: "w", label: "Wave frequency ω", unit: "rad/s", min: 0.05, max: 5, step: 0.005, value: DEF.w, hint: "<span id='w_hint'></span>" });
+addControl($("c_sim"), { id: "T_END", label: "Duration", unit: "s", min: 10, max: 300, step: 1, value: DEF.T_END });
+addControl($("c_sim"), { id: "x0", label: "Initial displacement x₀", unit: "m", min: -2, max: 2, step: 0.01, value: DEF.x0 });
+addControl($("c_sim"), { id: "v0", label: "Initial velocity v₀", unit: "m/s", min: -2, max: 2, step: 0.01, value: DEF.v0 });
+$("b_res").onclick = () => setParam("w", +Math.sqrt(P.K / P.M).toPrecision(4));
+$("b_reset").onclick = () => { for (const k in DEF) CONTROLS[k].set(DEF[k], false); $("sw_mult").value = "0.25, 0.5, 1, 2, 4"; update(); };
+$("b_csv").onclick = () => downloadCSV("msd_time_series.csv", { t_s: S.sim.t, F_N: Array.from(S.sim.t, (t) => S.A * Math.sin(S.w * t)),
+  x_m: S.sim.x, xdot_m_s: S.sim.v, P_W: Array.from(S.sim.v, (v) => S.C * v * v) });
+["rao_log", "sw_par", "sw_mult", "sw_log"].forEach((id) => $(id).addEventListener("change", renderActive));
+
+// ===================== state & rendering =====================
+let S = {};
+function update() {
+  const { M, C, K, A, w } = P;
+  const wn = Math.sqrt(K / M), zeta = C / (2 * Math.sqrt(K * M));
+  const sim = simulate(M, C, K, A, w, P.T_END, P.x0, P.v0);
+  const Xth = A * rao(w, M, C, K), Xsim = steadyAmp(sim.t, sim.x);
+  S = { M, C, K, A, w, wn, zeta, sim, Xth, Xsim, Pavg: avgPower(w, M, C, K, A) };
+  $("w_hint").textContent = `period T = 2π/ω = ${sig(2 * Math.PI / w, 3)} s`;
+  kpi("k_wn", `<b>${sig(wn, 4)} rad/s</b><span>natural freq. ωn = √(K/M)</span>`);
+  kpi("k_tn", `<b>${sig(2 * Math.PI / wn, 3)} s</b><span>natural period Tn</span>`);
+  kpi("k_z", `<b>${sig(zeta, 3)}</b><span>damping ratio ζ</span>`, zeta < 0.05 ? "warn" : "");
+  const r = w / wn;
+  kpi("k_ratio", `<b>${sig(r, 3)}</b><span>ω/ωn ${Math.abs(r - 1) < 0.1 ? "· near resonance!" : r < 1 ? "· below resonance" : "· above resonance"}</span>`, Math.abs(r - 1) < 0.1 ? "good" : "");
+  kpi("k_x", `<b>${sig(Xth, 4)} m</b><span>steady amplitude X (theory)</span>`);
+  kpi("k_v", `<b>${sig(w * Xth, 4)} m/s</b><span>velocity amplitude ωX</span>`);
+  kpi("k_p", `<b>${fmt(S.Pavg, S.Pavg < 10 ? 2 : 0)} W</b><span>average power ½Cω²X²</span>`);
+  renderActive();
+}
+onParamChange = debounce(update, 30);
+
+function renderTime() {
+  const { sim, Xth, Xsim, A, w, zeta, wn } = S, t = Array.from(sim.t);
+  const F = t.map((tt) => A * Math.sin(w * tt));
+  Plotly.react("p_time", [
+    { x: t, y: F, name: "F(t) [N]", line: { color: "#7f8c8d" }, xaxis: "x", yaxis: "y3" },
+    { x: t, y: Array.from(sim.x), name: "x(t) [m]", line: { color: "#1f77b4" }, xaxis: "x", yaxis: "y2" },
+    { x: t, y: Array.from(sim.v), name: "ẋ(t) [m/s]", line: { color: "#d62728" }, xaxis: "x", yaxis: "y" },
+  ], lay({
+    grid: { rows: 3, columns: 1, pattern: "coupled", roworder: "bottom to top" }, showlegend: false,
+    title: { text: `Excitation A = ${sig(A)} N, ω = ${sig(w)} rad/s`, font: { size: 14 } },
+    xaxis: { title: "Time [s]" }, yaxis: { title: "ẋ [m/s]" }, yaxis2: { title: "x [m]" }, yaxis3: { title: "F [N]" },
+    shapes: [{ ...hline(Xth, "#000", "dash"), yref: "y2" }, { ...hline(-Xth, "#000", "dash"), yref: "y2" },
+      { ...hline(w * Xth, "#000", "dash"), yref: "y" }, { ...hline(-w * Xth, "#000", "dash"), yref: "y" }],
+    margin: { l: 70, r: 18, t: 40, b: 44 },
+  }), PCFG);
+  const td = 4 / (zeta * wn);
+  $("t_time").innerHTML = `Steady-state amplitude: simulated <b>${sig(Xsim, 5)} m</b>, theory <b>${sig(Xth, 5)} m</b>
+    (difference ${sig(100 * Math.abs(Xsim - Xth) / Xth, 2)} %). Transient decay time ≈ 4/(ζ·ωn) = <b>${sig(td, 3)} s</b>
+    ${td > 0.7 * P.T_END ? " – <b>longer than the last 30 % of the record, so the transient has not died out and the simulated amplitude is not yet steady.</b>" : ""}`;
+}
+
+function renderRao() {
+  const { M, C, K, A, w, wn } = S, logy = $("rao_log").checked;
+  const wc = linspace(0.3, 4.5, 15), rn = wc.map((ww) => { const s = simulate(M, C, K, A || 1, ww, 100); return steadyAmp(s.t, s.x) / (A || 1); });
+  plot("p_rao", [
+    { x: W_RANGE, y: W_RANGE.map((ww) => rao(ww, M, C, K)), name: "analytical |H(jω)|", line: { color: "#1f77b4" } },
+    { x: wc, y: rn, name: "time-domain simulation", mode: "markers", marker: { color: "#d62728", size: 8 } },
+    { x: W_RANGE, y: W_RANGE.map((ww) => phase(ww, M, C, K)), name: "phase", line: { color: "#1f77b4" }, yaxis: "y2", showlegend: false },
+  ], {
+    grid: { rows: 2, columns: 1, pattern: "coupled", roworder: "top to bottom" },
+    yaxis: { title: "RAO |X/F| [m/N]", type: logy ? "log" : "linear" }, yaxis2: { title: "phase [deg]", range: [-185, 5], dtick: 45 },
+    xaxis: { title: "ω [rad/s]" }, title: { text: "Displacement RAO and phase", font: { size: 14 } },
+    shapes: [vline(w, "#2ca02c"), vline(wn, "#000", "dot")],
+    annotations: [{ x: w, y: 1, yref: "paper", text: "your ω", showarrow: false, yanchor: "bottom", font: { color: "#2ca02c" } },
+      { x: wn, y: 1, yref: "paper", text: "ωn", showarrow: false, yanchor: "bottom" }],
+  });
+}
+
+function parseMults() {
+  const m = $("sw_mult").value.split(/[ ,;]+/).map(parseFloat).filter((v) => isFinite(v) && v > 0);
+  return m.length ? m : [0.25, 0.5, 1, 2, 4];
+}
+function sweep(name, mults) {
+  const base = { M: S.M, C: S.C, K: S.K };
+  return mults.map((m) => {
+    const p = { ...base }; p[name] *= m;
+    const sim = simulate(p.M, p.C, p.K, S.A, S.w, P.T_END);
+    return { m, p, value: p[name], sim, amp: steadyAmp(sim.t, sim.x), wn: Math.sqrt(p.K / p.M),
+      zeta: p.C / (2 * Math.sqrt(p.K * p.M)), th: S.A * rao(S.w, p.M, p.C, p.K) };
+  });
+}
+const unitOf = { M: "kg", C: "N·s/m", K: "N/m" };
+function renderSweep() {
+  const name = $("sw_par").value, cases = sweep(name, parseMults()), logy = $("sw_log").checked;
+  const col = (i) => COLORS[Math.round(i * 4 / Math.max(1, cases.length - 1))];
+  const lab = (c) => `${name} = ${sig(c.value)} (×${c.m})`;
+  plot("p_sw_x", cases.map((c, i) => ({ x: Array.from(c.sim.t), y: Array.from(c.sim.x), name: lab(c), line: { color: col(i), width: 1 } })),
+    { title: { text: `x(t), varying ${name}`, font: { size: 13 } }, xaxis: { title: "Time [s]" }, yaxis: { title: "x [m]" } });
+  plot("p_sw_v", cases.map((c, i) => ({ x: Array.from(c.sim.t), y: Array.from(c.sim.v), name: lab(c), line: { color: col(i), width: 1 } })),
+    { title: { text: `ẋ(t), varying ${name}`, font: { size: 13 } }, xaxis: { title: "Time [s]" }, yaxis: { title: "ẋ [m/s]" } });
+  plot("p_sw_rao", cases.map((c, i) => ({ x: W_RANGE, y: W_RANGE.map((w) => rao(w, c.p.M, c.p.C, c.p.K)), name: `${lab(c)}, ωn=${sig(c.wn, 3)}`, line: { color: col(i) } })),
+    { title: { text: `RAO, varying ${name}`, font: { size: 13 } }, xaxis: { title: "ω [rad/s]" }, yaxis: { title: "|X/F| [m/N]", type: logy ? "log" : "linear" },
+      shapes: [vline(S.w, "#d62728")] });
+  plot("p_sw_amp", [{ x: cases.map((c) => c.value), y: cases.map((c) => c.amp), mode: "lines+markers", name: "simulated" },
+    { x: cases.map((c) => c.value), y: cases.map((c) => c.th), mode: "markers", marker: { symbol: "x", size: 10 }, name: "theory" }],
+    { title: { text: `Steady amplitude at your ω vs ${name}`, font: { size: 13 } }, xaxis: { title: `${name} [${unitOf[name]}]`, type: "log" },
+      yaxis: { title: "steady |x| [m]" }, hovermode: "closest" });
+  $("t_sweep").innerHTML = `<table class="data"><tr><th>×</th><th>${name} [${unitOf[name]}]</th><th>ωn [rad/s]</th><th>ζ</th>
+    <th>|x| simulated [m]</th><th>|x| theory [m]</th><th>avg power [W]</th></tr>` +
+    cases.map((c) => `<tr><td>${c.m}</td><td>${sig(c.value)}</td><td>${sig(c.wn, 4)}</td><td>${sig(c.zeta, 3)}</td>
+      <td>${sig(c.amp, 5)}</td><td>${sig(c.th, 5)}</td><td>${fmt(avgPower(S.w, c.p.M, c.p.C, c.p.K, S.A), 1)}</td></tr>`).join("") + "</table>";
+}
+
+function renderSummary() {
+  const mults = parseMults(), res = {}, dash = { M: "solid", C: "dash", K: "dot" };
+  ["M", "C", "K"].forEach((n) => (res[n] = sweep(n, mults)));
+  const col = (i, n) => COLORS[Math.round(i * 4 / Math.max(1, n - 1))];
+  ["M", "C", "K"].forEach((n) => plot("p_s_" + n,
+    res[n].map((c, i) => ({ x: W_RANGE, y: W_RANGE.map((w) => rao(w, c.p.M, c.p.C, c.p.K)), name: `${n}×${c.m}`, line: { color: col(i, mults.length) } })),
+    { title: { text: `RAO, varying ${n}`, font: { size: 13 } }, xaxis: { title: "ω [rad/s]" }, yaxis: { title: "|X/F| [m/N]", type: "log" }, shapes: [vline(S.w, "#d62728")] }));
+  const all = [];
+  ["M", "C", "K"].forEach((n) => res[n].forEach((c, i) => all.push({ x: W_RANGE, y: W_RANGE.map((w) => rao(w, c.p.M, c.p.C, c.p.K)),
+    name: `${n}×${c.m}`, line: { color: col(i, mults.length), dash: dash[n], width: 1 }, showlegend: false })));
+  all.push({ x: W_RANGE, y: W_RANGE.map((w) => rao(w, S.M, S.C, S.K)), name: "baseline", line: { color: "#d62728", width: 3 } });
+  plot("p_s_all", all, { title: { text: "All RAOs (— M, -- C, ··· K)", font: { size: 13 } }, xaxis: { title: "ω [rad/s]" }, yaxis: { title: "|X/F| [m/N]", type: "log" } });
+  const sym = { M: "circle", C: "square", K: "triangle-up" };
+  plot("p_s_amp", ["M", "C", "K"].map((n) => ({ x: mults, y: res[n].map((c) => c.amp), name: "vary " + n, mode: "lines+markers", marker: { symbol: sym[n] } })),
+    { title: { text: `Steady amplitude at ω = ${sig(S.w)} rad/s`, font: { size: 13 } }, xaxis: { title: "multiplier on baseline", type: "log" }, yaxis: { title: "|x| [m]" }, hovermode: "closest" });
+  plot("p_s_wn", ["M", "C", "K"].map((n) => ({ x: mults, y: res[n].map((c) => c.wn), name: "vary " + n, mode: "lines+markers", marker: { symbol: sym[n] } })),
+    { title: { text: "Natural frequency ωn (red: your ω)", font: { size: 13 } }, xaxis: { title: "multiplier on baseline", type: "log" }, yaxis: { title: "ωn [rad/s]" },
+      shapes: [hline(S.w, "#d62728")], hovermode: "closest" });
+}
+
+function renderPower() {
+  const { M, C, K, A, w, wn, sim, Pavg } = S, t = Array.from(sim.t), Pt = t.map((_, i) => C * sim.v[i] ** 2);
+  plot("p_pt", [{ x: t, y: Pt, name: "P(t) = C·ẋ²", line: { color: "#8e44ad", width: 1 } }],
+    { title: { text: "Instantaneous power (early spikes = start-up)", font: { size: 13 } }, xaxis: { title: "Time [s]" }, yaxis: { title: "P [W]" },
+      shapes: [hline(Pavg, "#000"), hline(2 * Pavg, "#d62728", "dot")],
+      annotations: [{ x: 1, xref: "paper", y: Pavg, text: `average ${fmt(Pavg, 1)} W`, showarrow: false, xanchor: "right", yanchor: "bottom" },
+        { x: 1, xref: "paper", y: 2 * Pavg, text: `steady peak = 2×avg`, showarrow: false, xanchor: "right", yanchor: "bottom", font: { color: "#d62728" } }] });
+  plot("p_pw", [{ x: W_RANGE, y: W_RANGE.map((ww) => avgPower(ww, M, C, K, A)), name: "average power" }],
+    { title: { text: "Average power vs wave frequency", font: { size: 13 } }, xaxis: { title: "ω [rad/s]" }, yaxis: { title: "P̄ [W]" }, showlegend: false,
+      shapes: [vline(w, "#2ca02c"), vline(wn, "#000", "dot")] });
+  const Copt = Math.abs(K / w - M * w);
+  const Cr = Copt > 0 ? geomspace(Math.min(C, Copt) / 10, Math.max(C, Copt) * 10, 400) : geomspace(C / 20, C * 20, 400);
+  plot("p_pc", [{ x: Cr, y: Cr.map((c) => avgPower(w, M, c, K, A)), name: "average power" }],
+    { title: { text: `Average power vs C at ω = ${sig(w)} rad/s`, font: { size: 13 } }, xaxis: { title: "C [N·s/m]", type: "log" }, yaxis: { title: "P̄ [W]" }, showlegend: false,
+      shapes: [vline(C, "#1f77b4"), ...(Copt > 0 ? [vline(Copt, "#d62728", "dot")] : [])],
+      annotations: [{ x: Math.log10(C), y: 1, yref: "paper", text: "your C", showarrow: false, yanchor: "bottom" },
+        ...(Copt > 0 ? [{ x: Math.log10(Copt), y: 0.92, yref: "paper", text: "C_opt", showarrow: false, font: { color: "#d62728" } }] : [])] });
+  // average over whole cycles at the end of the record
+  const T = 2 * Math.PI / w, ncyc = Math.floor(0.3 * P.T_END / T), t0 = P.T_END - ncyc * T;
+  let s = 0, n = 0; Pt.forEach((p, i) => { if (t[i] >= t0) { s += p; n++; } });
+  const mults = parseMults();
+  $("t_power").innerHTML = `<p style="font-size:13.5px">Average power: simulated <b>${fmt(s / n, 2)} W</b>, theory ½·C·ω²·X² = <b>${fmt(Pavg, 2)} W</b>,
+    steady peak <b>${fmt(2 * Pavg, 2)} W</b>. ` + (Copt > 0 ? `Best damping at this ω: C<sub>opt</sub> = |K/ω − Mω| = <b>${fmt(Copt, 1)} N·s/m</b>, giving
+    <b>${fmt(avgPower(w, M, Copt, K, A), 2)} W</b>.` : "ω = ωn exactly: the 'optimum' is C → 0 (see the caveat above).") + `</p>
+    <table class="data"><tr><th>multiplier</th><th>vary M</th><th>vary C</th><th>vary K</th></tr>` +
+    mults.map((m) => `<tr><td>×${m}</td>` + ["M", "C", "K"].map((n) => { const p = { M, C, K }; p[n] *= m;
+      return `<td>${fmt(avgPower(w, p.M, p.C, p.K, A), 1)} W</td>`; }).join("") + "</tr>").join("") + "</table>";
+}
+
+Object.assign(tabRenderers, { time: renderTime, rao: renderRao, sweep: renderSweep, summary: renderSummary, power: renderPower });
+update(); initTabs();
+</script></body></html>

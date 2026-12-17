@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WEC Simulator 2 – Buoy power and design</title>
+<style>/*@CSS*/</style>
+<script>/*@PLOTLY*/</script>
+</head><body>
+<header><h1>WEC Simulator 2: heaving buoy, realistic power and inverse design</h1>
+<span>buoy → M, C, K · regular and irregular (JONSWAP) seas · rated generator · firm power · target power → M, C, K · runs locally</span></header>
+<div class="layout">
+<aside>
+  <h3>Waves</h3><div id="c_wave"></div>
+  <h3>Buoy (vertical cylinder)</h3><div id="c_buoy"></div>
+  <h3>Generator (PTO)</h3>
+  <div class="ctl"><label>PTO damping C<sub>pto</sub><small></small></label>
+    <div class="row" style="font-size:13px"><label><input type="radio" name="cmode" value="auto" checked> auto (max firm power)</label>
+      <label><input type="radio" name="cmode" value="manual"> manual</label></div></div>
+  <div id="c_pto"></div>
+  <h3>Monte-Carlo (statistics)</h3><div id="c_mc"></div>
+  <h3>Inverse design (tab 4)</h3><div id="c_inv"></div>
+  <button id="b_reset" class="secondary">Reset all</button>
+  <div class="note" style="font-size:12px">Hover on any input for a hint. New to wave energy? Start with the <b>📖 Guide</b> tab
+    or with Simulator 1.</div>
+</aside>
+<main>
+  <div class="kpis">
+    <div class="kpi" id="k_M"></div><div class="kpi" id="k_K"></div><div class="kpi" id="k_C"></div><div class="kpi" id="k_Tn"></div>
+    <div class="kpi" id="k_reg"></div><div class="kpi" id="k_firm"></div><div class="kpi" id="k_lin"></div><div class="kpi" id="k_sx"></div>
+  </div>
+  <div class="tabs">
+    <button data-tab="reg">1 · Buoy & regular wave</button><button data-tab="irr">2 · Irregular sea</button>
+    <button data-tab="stats">3 · Firm power & peaks</button><button data-tab="inv">4 · Inverse design</button>
+    <button data-tab="guide">📖 Guide</button>
+  </div>
+
+  <section class="tab" id="tab_reg">
+    <div class="note">A single, regular sine wave of period T and height H. The buoy's M, K, radiation damping C<sub>rad</sub> and
+      wave force F<sub>exc</sub> follow from its size (see the Guide). The total damping is C = C<sub>rad</sub> + C<sub>pto</sub>.
+      In a regular wave the <b>peak power is always exactly 2 × the average</b>.</div>
+    <div class="grid2"><div><div id="t_reg"></div></div><div id="p_reg_pw" class="plot"></div></div>
+    <div id="p_reg_t" class="plot tall"></div>
+    <div class="grid2"><div id="p_reg_rao" class="plot"></div><div id="p_reg_cp" class="plot"></div></div>
+  </section>
+
+  <section class="tab" id="tab_irr">
+    <div class="note">A realistic sea is a sum of many waves of different frequencies with random phases. Their energy follows a
+      <b>JONSWAP spectrum</b> with significant height H<sub>s</sub> = H and peak period T<sub>p</sub> = T. The plot below shows one
+      100 s record (change the <b>seed</b> for another). It compares an <b>unlimited</b> generator with a <b>rated</b> one that
+      never delivers more than P<sub>rated</sub> (constant-power mode). Note the big, rare spikes.</div>
+    <div class="grid2"><div id="p_spec" class="plot"></div><div id="t_irr"></div></div>
+    <div id="p_irr_t" class="plot" style="height:720px"></div>
+    <button id="b_csv" class="secondary">⬇ Download this record (CSV)</button>
+  </section>
+
+  <section class="tab" id="tab_stats">
+    <div class="note"><b>Not relying on one-off peaks.</b> The design metric is the <b>firm average power</b>
+      P̄<sub>firm</sub> = E[min(C<sub>pto</sub>ẋ², P<sub>rated</sub>)]. It is a long-run average in which every instant is capped at
+      the generator rating, so rare big waves add nothing to it. It is computed exactly from the spectrum. As a check, many 100 s
+      records (Monte Carlo, with different random seeds) are simulated in the time domain with the rated, nonlinear generator. A
+      target met by the <b>median</b> record is not the result of a lucky record.</div>
+    <div id="t_stats"></div>
+    <div class="grid2"><div id="p_hist_avg" class="plot"></div><div id="p_hist_pk" class="plot"></div>
+      <div id="p_share" class="plot"></div><div id="p_cpto" class="plot"></div></div>
+  </section>
+
+  <section class="tab" id="tab_inv">
+    <div class="note">Enter a <b>target firm average power</b> and an allowed motion (stroke) in the sidebar. Three unknowns (M, C, K)
+      and one equation means many solutions, so three routes are shown:
+      <b>A</b> resizes the buoy (same shape);
+      <b>B</b> keeps the hull and adds inertia ΔM to tune it towards the waves;
+      <b>C</b> is a map of every (M, K) pair, each with its best C<sub>pto</sub>.
+      In every case C<sub>pto</sub> maximises the firm power, but is raised if needed so that the significant motion 4σ<sub>x</sub>
+      stays ≤ the stroke limit. Designs are then verified with time-domain simulations of the rated generator.</div>
+    <div id="t_inv"></div>
+    <div class="grid2"><div id="p_routeA" class="plot"></div><div id="p_routeB" class="plot"></div></div>
+    <div class="grid2"><div id="p_map" class="plot" style="height:520px"></div><div id="t_map"></div></div>
+    <div id="p_verify" class="plot tall"></div>
+  </section>
+
+  <section class="tab" id="tab_guide"><div class="guide">
+    <h2>What this simulator does</h2>
+    <p>It models a <b>heaving point absorber</b>: a floating cylinder that bobs up and down in the waves and drives a generator, the
+    <b>power take-off (PTO)</b>. It is written for engineers who know ODEs but are not specialists in waves or vibrations.
+    Simulator 1 introduces the basics. This one adds realistic numbers.</p>
+    <ol><li><b>Physics → M, C, K</b> from the buoy's radius and draft.</li>
+      <li><b>Regular waves</b>: time response, RAO, power, and the best generator damping.</li>
+      <li><b>Irregular (real) seas</b>: random waves from a JONSWAP spectrum, with an unlimited and a rated generator.</li>
+      <li><b>Firm power</b>: an average that does not rely on rare big waves.</li>
+      <li><b>Inverse design</b>: the M, C, K needed for a target power.</li></ol>
+
+    <h3>1 · Equation of motion</h3>
+    <div class="eq">M ẍ + (C<sub>rad</sub> + C<sub>pto</sub>) ẋ + K x = F<sub>exc</sub>(t)</div>
+    <table><tr><th>Term</th><th>Formula used here</th><th>Plain meaning</th></tr>
+      <tr><td>Stiffness K</td><td>ρ g A<sub>w</sub>, with A<sub>w</sub> = πr²</td><td>Push the buoy down 1 m and buoyancy pushes back with ρgA<sub>w</sub> newtons.</td></tr>
+      <tr><td>Mass M</td><td>ρ A<sub>w</sub> d + (4/3) ρ r³ (+ ΔM)</td><td>A floating body weighs as much as the water it displaces. It also drags some water along with it (the <b>added mass</b>). ΔM is optional extra ballast or flywheel inertia.</td></tr>
+      <tr><td>Wave force F<sub>exc</sub></td><td>f(ω) · a, with f(ω) = ρ g A<sub>w</sub> e<sup>−kd</sup> and k = ω²/g</td><td>Wave pressure on the bottom of the buoy. It decays with depth, so deep buoys feel less force from short waves.</td></tr>
+      <tr><td>Radiation damping C<sub>rad</sub></td><td>ω³ f² / (2ρg³), evaluated at the wave frequency</td><td>A moving buoy makes its own waves, which carry energy away. This energy is lost, not harvested.</td></tr>
+      <tr><td>PTO damping C<sub>pto</sub></td><td>your choice (auto = maximise firm power)</td><td>The generator. It resists velocity, and P(t) = C<sub>pto</sub> ẋ² is the power harvested.</td></tr></table>
+    <p>Here ρ = 1025 kg/m³ is seawater density, g = 9.81 m/s², r is the radius, d is the draft (depth below the waterline) and a is
+    the wave amplitude (H/2).</p>
+
+    <h3>2 · Regular waves, resonance and the RAO</h3>
+    <p>The natural frequency is ωn = √(K/M), with period Tn = 2π/ωn. The RAO here is heave motion per metre of wave amplitude,
+    |X/a| = f(ω)/|K − Mω² + jCω|. A small cylinder has Tn ≈ 3 s, much shorter than typical 6–7 s waves. It therefore just follows
+    the water surface, well below resonance. Adding inertia (Route B) moves Tn towards the wave period.</p>
+    <p>Average power in a regular wave is P̄ = ½ C<sub>pto</sub> ω² X², and the peak is exactly 2 P̄. For a passive damper the best
+    value is <b>C<sub>pto</sub><sup>opt</sup> = √(C<sub>rad</sub>² + (ωM − K/ω)²)</b>, which gives P̄ = F²/(4(C<sub>rad</sub> + C<sub>pto</sub><sup>opt</sup>)).</p>
+
+    <h3>3 · Irregular seas</h3>
+    <p>Real seas are a superposition of many sine waves with random phases. The <b>JONSWAP spectrum</b> S(ω), with peak factor γ = 3.3,
+    says how much energy sits at each frequency. Each component has amplitude a<sub>i</sub> = √(2 S(ω<sub>i</sub>) Δω). The spectrum is
+    scaled so that the <b>significant wave height</b> H<sub>s</sub> = 4√m₀ equals the H you set. This simulator uses 300 components
+    between 0.2 and 3.5 rad/s.</p>
+    <p>Because the system is linear (with an unlimited PTO), the buoy velocity is Gaussian with a standard deviation σ<sub>v</sub>
+    computed exactly from the spectrum and the RAO. The long-run average power is C<sub>pto</sub> σ<sub>v</sub>². Instantaneous power
+    is C<sub>pto</sub> ẋ², the square of a Gaussian, so it has a <b>long tail</b>. A typical 100 s record has a peak about 7 × its
+    average. This is a property of random seas, not of the design.</p>
+
+    <h3>4 · Rated generator and firm power</h3>
+    <p>A real generator has a <b>rating</b> P<sub>rated</sub>. Below it the PTO is a linear damper; above it the PTO switches to
+    <b>constant-power mode</b> (F = P<sub>rated</sub>/ẋ), so P(t) = min(C<sub>pto</sub>ẋ², P<sub>rated</sub>). This is nonlinear, so it is
+    simulated with a 4th-order Runge–Kutta integrator (dt = 0.02 s, with 30 s of warm-up discarded).</p>
+    <p>The design metric is the <b>firm average power</b>: P̄<sub>firm</sub> = E[min(C<sub>pto</sub>ẋ², P<sub>rated</sub>)]. With
+    a = C<sub>pto</sub>σ<sub>v</sub>² and c = P<sub>rated</sub>/a, it has the closed form</p>
+    <div class="eq">P̄<sub>firm</sub> = a [erf√(c/2) − √(2c/π) e<sup>−c/2</sup>] + P<sub>rated</sub> erfc√(c/2)</div>
+    <p>Energy above the rating counts as zero, and the value is a long-run expectation, so it never relies on a lucky big wave. The
+    Monte-Carlo check reports the <b>median</b> 100 s record, because the mean is pulled up by rare, energetic records.</p>
+    <p class="note warn">In constant-power mode the PTO force drops as velocity rises, so the damping vanishes during the biggest waves
+    and the buoy can overshoot. Real devices add force limits and end-stops. Watch the motion plots and the stroke limit.</p>
+
+    <h3>5 · Inverse design</h3>
+    <table><tr><th>Route</th><th>Held fixed</th><th>Solved for</th></tr>
+      <tr><td>A · Size the buoy</td><td>Shape (draft/radius)</td><td>Radius, so M, K, C<sub>rad</sub> and F<sub>exc</sub> all follow. Returns the smallest buoy that meets the target.</td></tr>
+      <tr><td>B · Tune the hull</td><td>Hull (K, F<sub>exc</sub>, C<sub>rad</sub>)</td><td>Extra inertia ΔM, the smallest ΔM that meets the target.</td></tr>
+      <tr><td>C · Design map</td><td>Hull forces</td><td>Every (M, K) with its best stroke-respecting C<sub>pto</sub>. The red line is the target.</td></tr></table>
+    <p>The firm power can never exceed the rating. Ask for a target close to P<sub>rated</sub> and it saturates, so raise the rating.</p>
+
+    <h3>6 · Limitations</h3>
+    <ul><li>Linear wave theory and a single degree of freedom (heave only).</li>
+      <li>C<sub>rad</sub> and the added mass are held constant at the peak frequency. Tools such as Capytaine or WAMIT give full frequency-dependent coefficients and a radiation memory (Cummins equation).</li>
+      <li>Excitation is approximated by Froude–Krylov pressure on the cylinder bottom (deep water).</li>
+      <li>No viscous drag, mooring, end-stops, PTO losses or control (e.g. reactive or latching control).</li>
+      <li>Treat the numbers as first-order estimates for intuition and early sizing. WEC-Sim is a next step for detailed design.</li></ul>
+    <p>References: J. Falnes, <i>Ocean Waves and Oscillating Systems</i> (Cambridge UP); WEC-Sim (NREL/Sandia); Capytaine (BEM solver).</p>
+  </div></section>
+</main></div>
+<div id="busy"></div>
+<script>/*@COMMON*/</script>
+<script>
+// =========================== physics ===========================
+const RHO = 1025, G = 9.81, GAMMA = 3.3, NF = 300;
+const W_IRR = Float64Array.from(linspace(0.2, 3.5, NF)), DW = W_IRR[1] - W_IRR[0];
+const T_REC = 100, T_WARM = 30, DT = 0.02;            // record length, warm-up, RK4 step [s]
+
+function buoy(r, d, w) {
+  const Aw = Math.PI * r * r, K = RHO * G * Aw, M = RHO * Aw * d + (4 / 3) * RHO * r ** 3;
+  const f = RHO * G * Aw * Math.exp(-(w * w / G) * d);
+  return { Aw, K, M, f, C_rad: w ** 3 * f * f / (2 * RHO * G ** 3), Mstruct: RHO * Aw * d, Madd: (4 / 3) * RHO * r ** 3 };
+}
+const fexc = (r, d, w) => RHO * G * Math.PI * r * r * Math.exp(-(w * w / G) * d);
+const cPtoOpt = (M, K, Crad, w) => Math.sqrt(Crad * Crad + (w * M - K / w) ** 2);
+
+function jonswap(Hs, Tp) {
+  const wp = 2 * Math.PI / Tp, S = new Float64Array(NF);
+  for (let i = 0; i < NF; i++) {
+    const w = W_IRR[i], s = w <= wp ? 0.07 : 0.09;
+    S[i] = (wp ** 4 / w ** 5) * Math.exp(-1.25 * (wp / w) ** 4) * GAMMA ** Math.exp(-((w - wp) ** 2) / (2 * s * s * wp * wp));
+  }
+  let m0 = 0; for (let i = 1; i < NF; i++) m0 += 0.5 * (S[i] + S[i - 1]) * DW;          // trapezoid
+  for (let i = 0; i < NF; i++) S[i] *= (Hs * Hs / 16) / m0;
+  return S;
+}
+// sea: spectrum S, component amplitudes a, excitation force amplitudes Fi for a hull (r, d)
+function makeSea(Hs, Tp, r, d) {
+  const S = jonswap(Hs, Tp), a = new Float64Array(NF), Fi = new Float64Array(NF);
+  for (let i = 0; i < NF; i++) { a[i] = Math.sqrt(2 * S[i] * DW); Fi[i] = fexc(r, d, W_IRR[i]) * a[i]; }
+  return { S, a, Fi, Hs, Tp, r, d };
+}
+function sigmas(M, Crad, Cpto, K, Fi) {           // std of velocity and displacement (linear PTO)
+  let sv2 = 0, sx2 = 0; const C = Crad + Cpto;
+  for (let i = 0; i < NF; i++) {
+    const w = W_IRR[i], re = K - M * w * w, im = C * w, X2 = Fi[i] * Fi[i] / (re * re + im * im);
+    sx2 += X2 / 2; sv2 += w * w * X2 / 2;
+  }
+  return [Math.sqrt(sv2), Math.sqrt(sx2)];
+}
+function firmPower(Cpto, sv, Pr) {
+  const a = Cpto * sv * sv; if (!(a > 0)) return 0;
+  if (!isFinite(Pr)) return a;
+  const c = Pr / a, q = Math.sqrt(c / 2);
+  return a * (erf(q) - Math.sqrt(2 * c / Math.PI) * Math.exp(-c / 2)) + Pr * erfc(q);
+}
+const energyShareBelow = (L, a) => { const c = L / a; return erf(Math.sqrt(c / 2)) - Math.sqrt(2 * c / Math.PI) * Math.exp(-c / 2); };
+function cPtoFirmOpt(M, K, Crad, Fi, wp, Pr, tol = 1e-5) {
+  const c0 = cPtoOpt(M, K, Crad, wp), l0 = Math.log10(Math.max(c0, 1));
+  const lc = goldenMax((l) => firmPower(10 ** l, sigmas(M, Crad, 10 ** l, K, Fi)[0], Pr), l0 - 1, l0 + 1, tol);
+  return 10 ** lc;
+}
+// design point: best C_pto for firm power, raised if needed so that 4*sx <= stroke
+function evaluate(M, K, Crad, Fi, wp, Pr, stroke, tol = 1e-5) {
+  let cp = cPtoFirmOpt(M, K, Crad, Fi, wp, Pr, tol), [sv, sx] = sigmas(M, Crad, cp, K, Fi), limited = false;
+  if (4 * sx > stroke) {
+    const g = (lc) => 4 * sigmas(M, Crad, 10 ** lc, K, Fi)[1] - stroke;
+    const hi = Math.log10(cp) + 4;
+    if (g(hi) > 0) return { M, K, C_rad: Crad, C_pto: NaN, sx: Infinity, P: NaN, P_lin: NaN, limited: true, infeasible: true };
+    cp = 10 ** bisect(g, Math.log10(cp), hi, tol * 1e-4); [sv, sx] = sigmas(M, Crad, cp, K, Fi); limited = true;
+  }
+  return { M, K, C_rad: Crad, C_pto: cp, sx, sv, P: firmPower(cp, sv, Pr), P_lin: cp * sv * sv, limited };
+}
+
+// ---- time domain: cos/sin tables on the RK4 half-step grid (built once) ----
+const NH = Math.round((T_WARM + T_REC) / (DT / 2)) + 1;            // half-step points
+let COS = null, SIN = null;
+function tables() {
+  if (COS) return;
+  COS = new Float32Array(NH * NF); SIN = new Float32Array(NH * NF);
+  for (let j = 0; j < NH; j++) { const t = -T_WARM + j * DT / 2;
+    for (let i = 0; i < NF; i++) { const th = W_IRR[i] * t; COS[j * NF + i] = Math.cos(th); SIN[j * NF + i] = Math.sin(th); } }
+}
+function phases(seed) { const r = rng(seed), p = new Float64Array(NF); for (let i = 0; i < NF; i++) p[i] = 2 * Math.PI * r(); return p; }
+// sum_i amp_i cos(w_i t + ph_i) on the half-step grid
+function synth(amp, ph) {
+  tables(); const ca = new Float64Array(NF), sa = new Float64Array(NF), out = new Float64Array(NH);
+  for (let i = 0; i < NF; i++) { ca[i] = amp[i] * Math.cos(ph[i]); sa[i] = amp[i] * Math.sin(ph[i]); }
+  for (let j = 0; j < NH; j++) { let s = 0; const o = j * NF; for (let i = 0; i < NF; i++) s += ca[i] * COS[o + i] - sa[i] * SIN[o + i]; out[j] = s; }
+  return out;
+}
+// RK4 with PTO law F = C_pto v, limited so that F v <= Pr (constant-power mode). Returns t>=0 part.
+function rk4(M, Crad, Cpto, K, Fh, Pr) {
+  const fp = (v) => (Cpto * v * v > Pr ? Pr / v : Cpto * v);
+  const acc = (x, v, F) => (F - Crad * v - fp(v) - K * x) / M;
+  const n = (NH - 1) / 2, i0 = Math.round(T_WARM / DT), m = n - i0 + 1;
+  const x = new Float64Array(m), v = new Float64Array(m), P = new Float64Array(m);
+  let X = 0, V = 0, h = DT;
+  for (let i = 0; i < n; i++) {
+    if (i >= i0) { const k = i - i0; x[k] = X; v[k] = V; P[k] = fp(V) * V; }
+    const F0 = Fh[2 * i], F1 = Fh[2 * i + 1], F2 = Fh[2 * i + 2];
+    const k1x = V, k1v = acc(X, V, F0);
+    const k2x = V + h / 2 * k1v, k2v = acc(X + h / 2 * k1x, V + h / 2 * k1v, F1);
+    const k3x = V + h / 2 * k2v, k3v = acc(X + h / 2 * k2x, V + h / 2 * k2v, F1);
+    const k4x = V + h * k3v, k4v = acc(X + h * k3x, V + h * k3v, F2);
+    X += h / 6 * (k1x + 2 * k2x + 2 * k3x + k4x); V += h / 6 * (k1v + 2 * k2v + 2 * k3v + k4v);
+  }
+  x[m - 1] = X; v[m - 1] = V; P[m - 1] = fp(V) * V;
+  return { x, v, P };
+}
+const TREC = Float64Array.from({ length: Math.round(T_REC / DT) + 1 }, (_, k) => k * DT);
+const mean = (a) => { let s = 0; for (const v of a) s += v; return s / a.length; };
+const maxOf = (a) => { let m = -Infinity; for (const v of a) if (v > m) m = v; return m; };
+const std = (a) => { const mu = mean(a); let s = 0; for (const v of a) s += (v - mu) ** 2; return Math.sqrt(s / a.length); };
+const onGrid = (h) => { const i0 = Math.round(T_WARM / DT), out = new Float64Array(TREC.length); for (let k = 0; k < out.length; k++) out[k] = h[2 * (i0 + k)]; return out; };
+
+// regular-wave RK4 from rest (linear)
+function simRegular(M, C, K, A, w, tEnd = 100, dtOut = 0.02) {
+  const rate = Math.max(Math.sqrt(K / M), w, C / M), nsub = Math.max(1, Math.ceil(rate * dtOut / 0.1)), h = dtOut / nsub;
+  const n = Math.round(tEnd / dtOut) + 1, t = new Float64Array(n), x = new Float64Array(n), v = new Float64Array(n);
+  const acc = (tt, xx, vv) => (A * Math.sin(w * tt) - C * vv - K * xx) / M; let X = 0, V = 0, T = 0;
+  for (let i = 1; i < n; i++) { for (let s = 0; s < nsub; s++) {
+      const k1x = V, k1v = acc(T, X, V), k2x = V + h / 2 * k1v, k2v = acc(T + h / 2, X + h / 2 * k1x, V + h / 2 * k1v);
+      const k3x = V + h / 2 * k2v, k3v = acc(T + h / 2, X + h / 2 * k2x, V + h / 2 * k2v), k4x = V + h * k3v, k4v = acc(T + h, X + h * k3x, V + h * k3v);
+      X += h / 6 * (k1x + 2 * k2x + 2 * k3x + k4x); V += h / 6 * (k1v + 2 * k2v + 2 * k3v + k4v); T += h; }
+    t[i] = i * dtOut; x[i] = X; v[i] = V; T = t[i]; }
+  return { t, x, v };
+}
+
+// =========================== controls ===========================
+const DEF = { T: 6.5, H: 1.0, r: 1.0, d: 2.0, dM: 0, Cuser: 20000, Pr: 5, seed: 3, nmc: 50, Pt: 1500, stroke: 1.5 };
+addControl($("c_wave"), { id: "T", label: "Wave period T (peak period Tp)", unit: "s", min: 3, max: 15, step: 0.1, value: DEF.T });
+addControl($("c_wave"), { id: "H", label: "Wave height H (significant Hs)", unit: "m", min: 0.1, max: 5, step: 0.05, value: DEF.H });
+addControl($("c_buoy"), { id: "r", label: "Radius r", unit: "m", min: 0.2, max: 8, step: 0.01, value: DEF.r });
+addControl($("c_buoy"), { id: "d", label: "Draft d (depth below waterline)", unit: "m", min: 0.2, max: 15, step: 0.01, value: DEF.d });
+addControl($("c_buoy"), { id: "dM", label: "Extra inertia ΔM", unit: "kg", min: 0, max: 100000, step: 100, value: DEF.dM, hint: "ballast / flywheel: lowers ωn (tuning)" });
+addControl($("c_pto"), { id: "Cuser", label: "Manual C_pto", unit: "N·s/m", min: 100, max: 1e6, log: true, value: DEF.Cuser, hint: "used only in manual mode" });
+addControl($("c_pto"), { id: "Pr", label: "Generator rating P_rated", unit: "kW", min: 0.5, max: 200, log: true, value: DEF.Pr });
+addControl($("c_mc"), { id: "seed", label: "Random seed (tab 2 record)", unit: "", min: 1, max: 999, step: 1, value: DEF.seed });
+addControl($("c_mc"), { id: "nmc", label: "Number of 100 s records", unit: "", min: 10, max: 300, step: 10, value: DEF.nmc, hint: "more = smoother statistics, slower" });
+addControl($("c_inv"), { id: "Pt", label: "Target firm power", unit: "W", min: 100, max: 100000, log: true, value: DEF.Pt });
+addControl($("c_inv"), { id: "stroke", label: "Stroke limit 4σx", unit: "m", min: 0.2, max: 6, step: 0.05, value: DEF.stroke });
+const cmode = () => document.querySelector("input[name=cmode]:checked").value;
+document.querySelectorAll("input[name=cmode]").forEach((e) => e.addEventListener("change", () => onParamChange()));
+$("b_reset").onclick = () => { for (const k in DEF) CONTROLS[k].set(DEF[k], false); document.querySelector("input[value=auto]").checked = true; update(); };
+
+// =========================== state ===========================
+let S = {}, cache = {};
+function update() {
+  const wp = 2 * Math.PI / P.T, b = buoy(P.r, P.d, wp), Pr = P.Pr * 1000;
+  const M = b.M + P.dM, K = b.K, Crad = b.C_rad, sea = makeSea(P.H, P.T, P.r, P.d);
+  const Cpto = cmode() === "auto" ? cPtoFirmOpt(M, K, Crad, sea.Fi, wp, Pr) : P.Cuser;
+  const C = Crad + Cpto, A = b.f * P.H / 2, [sv, sx] = sigmas(M, Crad, Cpto, K, sea.Fi);
+  const X = A / Math.hypot(K - M * wp * wp, C * wp), Preg = 0.5 * Cpto * wp * wp * X * X;
+  S = { wp, b, M, K, Crad, Cpto, C, A, sea, Pr, sv, sx, X, Preg, Plin: Cpto * sv * sv, Pfirm: firmPower(Cpto, sv, Pr),
+        wn: Math.sqrt(K / M), zeta: C / (2 * Math.sqrt(K * M)) };
+  cache = {};
+  kpi("k_M", `<b>${fmt(M)} kg</b><span>mass M (incl. added mass)</span>`);
+  kpi("k_K", `<b>${fmt(K)} N/m</b><span>stiffness K = ρgπr²</span>`);
+  kpi("k_C", `<b>${fmt(Crad)} + ${fmt(Cpto)}</b><span>C = C_rad + C_pto [N·s/m]</span>`);
+  kpi("k_Tn", `<b>${sig(2 * Math.PI / S.wn, 3)} s · ζ ${sig(S.zeta, 2)}</b><span>natural period Tn (waves: ${P.T} s)</span>`);
+  kpi("k_reg", `<b>${fmt(Preg)} / ${fmt(2 * Preg)} W</b><span>regular wave: average / peak</span>`);
+  kpi("k_firm", `<b>${fmt(S.Pfirm)} W</b><span>FIRM average, irregular sea</span>`, "good");
+  kpi("k_lin", `<b>${fmt(S.Plin)} W</b><span>unlimited average (incl. rare spikes)</span>`);
+  kpi("k_sx", `<b>${sig(4 * sx, 3)} m</b><span>significant heave 4σx (linear)</span>`, 4 * sx > P.stroke ? "warn" : "");
+  renderActive();
+}
+onParamChange = debounce(update, 60);
+
+// =========================== tab 1: regular ===========================
+function renderReg() {
+  const { M, K, Crad, Cpto, C, A, wp, b, X, Preg, wn, zeta } = S;
+  const lam = 2 * Math.PI * G / wp ** 2, Copt = cPtoOpt(M, K, Crad, wp);
+  $("t_reg").innerHTML = `<table class="data">
+   <tr><th class="l">Quantity</th><th>Value</th><th class="l">Note</th></tr>
+   <tr><td class="l">Wave</td><td>T = ${P.T} s, H = ${P.H} m</td><td class="l">ω = ${sig(wp, 4)} rad/s, wavelength ${fmt(lam, 1)} m</td></tr>
+   <tr><td class="l">Mass M</td><td>${fmt(M)} kg</td><td class="l">structure ${fmt(b.Mstruct)} + added ${fmt(b.Madd)}${P.dM ? ` + ΔM ${fmt(P.dM)}` : ""}</td></tr>
+   <tr><td class="l">Stiffness K</td><td>${fmt(K)} N/m</td><td class="l">waterplane area ${sig(b.Aw, 3)} m²</td></tr>
+   <tr><td class="l">Radiation damping C_rad</td><td>${fmt(Crad, 1)} N·s/m</td><td class="l">energy lost to radiated waves</td></tr>
+   <tr><td class="l">PTO damping C_pto</td><td>${fmt(Cpto)} N·s/m</td><td class="l">${cmode() === "auto" ? "auto: max firm power" : "manual"}; regular-wave optimum ${fmt(Copt)}</td></tr>
+   <tr><td class="l">Force amplitude A</td><td>${fmt(A)} N</td><td class="l">f(ω)·H/2</td></tr>
+   <tr><td class="l">ωn, Tn, ζ</td><td>${sig(wn, 3)} rad/s, ${sig(2 * Math.PI / wn, 3)} s, ${sig(zeta, 3)}</td><td class="l">ω/ωn = ${sig(wp / wn, 3)}</td></tr>
+   <tr><td class="l">Heave amplitude X</td><td>${sig(X, 3)} m</td><td class="l">${sig(X / (P.H / 2), 3)} × the wave amplitude</td></tr>
+   <tr><td class="l">Regular-wave power</td><td>${fmt(Preg)} W avg, ${fmt(2 * Preg)} W peak</td><td class="l">with C_pto_opt it would be ${fmt(A * A / (4 * (Crad + Copt)))} W</td></tr>
+   <tr><td class="l">Energy balance</td><td colspan="2" class="l">absorbed ${fmt(0.5 * C * wp * wp * X * X)} W = PTO ${fmt(Preg)} + radiated ${fmt(0.5 * Crad * wp * wp * X * X)}</td></tr></table>`;
+  const sim = simRegular(M, C, K, A, wp), t = Array.from(sim.t), Pt = Array.from(sim.v, (v) => Cpto * v * v);
+  plot("p_reg_t", [
+    { x: t, y: t.map((tt) => A * Math.sin(wp * tt) / 1e3), name: "F [kN]", line: { color: "#7f8c8d" }, yaxis: "y4" },
+    { x: t, y: Array.from(sim.x), name: "x [m]", line: { color: "#1f77b4" }, yaxis: "y3" },
+    { x: t, y: Array.from(sim.v), name: "ẋ [m/s]", line: { color: "#d62728" }, yaxis: "y2" },
+    { x: t, y: Pt.map((p) => p / 1e3), name: "P [kW]", line: { color: "#e67e22" }, yaxis: "y" }],
+    { grid: { rows: 4, columns: 1, pattern: "coupled", roworder: "bottom to top" }, showlegend: false,
+      title: { text: `Regular wave from rest: T = ${P.T} s, H = ${P.H} m`, font: { size: 14 } }, xaxis: { title: "Time [s]" },
+      yaxis: { title: "P [kW]" }, yaxis2: { title: "ẋ [m/s]" }, yaxis3: { title: "x [m]" }, yaxis4: { title: "F [kN]" },
+      shapes: [{ ...hline(X, "#000"), yref: "y3" }, { ...hline(-X, "#000"), yref: "y3" }, { ...hline(Preg / 1e3, "#000"), yref: "y" }, { ...hline(2 * Preg / 1e3, "#c0392b", "dot"), yref: "y" }] });
+  const Ws = linspace(0.2, 3.5, 500);
+  plot("p_reg_rao", [{ x: Ws, y: Ws.map((w) => fexc(P.r, P.d, w) / Math.hypot(K - M * w * w, C * w)), name: "|X/a|" }],
+    { title: { text: "Heave RAO per metre of wave amplitude", font: { size: 13 } }, xaxis: { title: "ω [rad/s]" }, yaxis: { title: "|X/a| [m/m]" },
+      showlegend: false, shapes: [vline(wp, "#2ca02c"), vline(wn, "#000", "dot")],
+      annotations: [{ x: wp, y: 1, yref: "paper", text: "waves", showarrow: false, yanchor: "bottom", font: { color: "#2ca02c" } }, { x: wn, y: 1, yref: "paper", text: "ωn", showarrow: false, yanchor: "bottom" }] });
+  const cs = geomspace(Copt / 30, Copt * 30, 300), pc = (c) => 0.5 * c * wp * wp * (A / Math.hypot(K - M * wp * wp, (Crad + c) * wp)) ** 2;
+  plot("p_reg_cp", [{ x: cs, y: cs.map(pc), name: "average" }],
+    { title: { text: "Regular-wave average power vs C_pto", font: { size: 13 } }, xaxis: { title: "C_pto [N·s/m]", type: "log" }, yaxis: { title: "P̄ [W]" }, showlegend: false,
+      shapes: [vline(Cpto, "#1f77b4"), vline(Copt, "#d62728", "dot")],
+      annotations: [{ x: Math.log10(Cpto), y: 1, yref: "paper", text: "current", showarrow: false, yanchor: "bottom" }, { x: Math.log10(Copt), y: 0.9, yref: "paper", text: "optimum", showarrow: false, font: { color: "#d62728" } }] });
+  const Ts = linspace(3, 15, 200), pw = (T, best) => { const w = 2 * Math.PI / T, bb = buoy(P.r, P.d, w), F = bb.f * P.H / 2;
+    const cp = best ? cPtoOpt(M, K, bb.C_rad, w) : Cpto; return 0.5 * cp * w * w * (F / Math.hypot(K - M * w * w, (bb.C_rad + cp) * w)) ** 2; };
+  plot("p_reg_pw", [{ x: Ts, y: Ts.map((T) => pw(T, false)), name: "current C_pto" }, { x: Ts, y: Ts.map((T) => pw(T, true)), name: "best C_pto for each T", line: { dash: "dash" } }],
+    { title: { text: `Regular-wave average power vs wave period (H = ${P.H} m)`, font: { size: 13 } }, xaxis: { title: "wave period T [s]" }, yaxis: { title: "P̄ [W]" },
+      shapes: [vline(P.T, "#2ca02c"), vline(2 * Math.PI / wn, "#000", "dot")], legend: { x: 1, xanchor: "right", y: 1 } });
+}
+
+// =========================== tab 2: irregular record ===========================
+function record(seed, M, Crad, Cpto, K, Fi, Pr) {
+  const ph = phases(seed), Fh = synth(Fi, ph);
+  return { ph, Fh, rated: rk4(M, Crad, Cpto, K, Fh, Pr), lin: rk4(M, Crad, Cpto, K, Fh, Infinity) };
+}
+function renderIrr() {
+  const { M, K, Crad, Cpto, C, sea, Pr, Pfirm, Plin, sx } = S;
+  const rec = record(P.seed, M, Crad, Cpto, K, sea.Fi, Pr), eta = onGrid(synth(sea.a, rec.ph)), t = Array.from(TREC);
+  cache.rec = { rec, eta };
+  let J = 0; for (let i = 0; i < NF; i++) J += RHO * G * sea.S[i] * G / (2 * W_IRR[i]) * DW;
+  plot("p_spec", [{ x: Array.from(W_IRR), y: Array.from(sea.S), name: "S(ω) [m²s]", fill: "tozeroy" },
+    { x: Array.from(W_IRR), y: Array.from(W_IRR, (w) => fexc(P.r, P.d, w) / Math.hypot(K - M * w * w, C * w)), name: "|X/a| [m/m]", yaxis: "y2", line: { color: "#2ca02c" } }],
+    { title: { text: `JONSWAP spectrum Hs = ${P.H} m, Tp = ${P.T} s, γ = 3.3`, font: { size: 13 } }, xaxis: { title: "ω [rad/s]" },
+      yaxis: { title: "S(ω) [m²·s/rad]" }, yaxis2: { title: "RAO |X/a|", overlaying: "y", side: "right", showgrid: false }, legend: { x: 1, xanchor: "right", y: 1 }, margin: { l: 62, r: 60, t: 34, b: 44 } });
+  const r = rec.rated, l = rec.lin, mr = mean(r.P), ml = mean(l.P);
+  $("t_irr").innerHTML = `<table class="data"><tr><th class="l">Irregular sea, seed ${P.seed}</th><th>Unlimited PTO</th><th>Rated PTO (${sig(P.Pr)} kW)</th></tr>
+    <tr><td class="l">Long-run average (exact, from spectrum)</td><td>${fmt(Plin)} W</td><td><b>${fmt(Pfirm)} W (firm)</b></td></tr>
+    <tr><td class="l">Average in this 100 s record</td><td>${fmt(ml)} W</td><td>${fmt(mr)} W</td></tr>
+    <tr><td class="l">Peak in this 100 s record</td><td>${fmt(maxOf(l.P))} W</td><td>${fmt(maxOf(r.P))} W</td></tr>
+    <tr><td class="l">Peak / long-run average</td><td>${sig(maxOf(l.P) / Plin, 2)}</td><td>${sig(maxOf(r.P) / Pfirm, 2)}</td></tr>
+    <tr><td class="l">Significant heave 4σx</td><td>${sig(4 * sx, 3)} m</td><td>${sig(4 * std(r.x), 3)} m (this record)</td></tr>
+    <tr><td class="l">Max |x| in record</td><td>${sig(Math.max(...Array.from(l.x, Math.abs)), 3)} m</td><td>${sig(Math.max(...Array.from(r.x, Math.abs)), 3)} m</td></tr>
+    </table><p style="font-size:13px">Wave energy flux J = ${sig(J / 1e3, 3)} kW per metre of wave crest. Capture width
+    = firm power / J = ${sig(Pfirm / J, 3)} m (buoy diameter ${sig(2 * P.r, 3)} m).</p>`;
+  plot("p_irr_t", [
+    { x: t, y: Array.from(eta), name: "wave η", line: { color: "#17becf", width: 1 }, yaxis: "y3" },
+    { x: t, y: Array.from(l.x), name: "x unlimited", line: { color: "#1f77b4", width: 1 }, yaxis: "y2" },
+    { x: t, y: Array.from(r.x), name: "x rated", line: { color: "#e67e22", width: 1, dash: "dash" }, yaxis: "y2" },
+    { x: t, y: Array.from(l.P, (p) => p / 1e3), name: "P unlimited", line: { color: "#95a5a6", width: 1 }, yaxis: "y" },
+    { x: t, y: Array.from(r.P, (p) => p / 1e3), name: "P rated", line: { color: "#e67e22", width: 1.2 }, yaxis: "y" }],
+    { grid: { rows: 3, columns: 1, pattern: "coupled", roworder: "bottom to top" }, title: { text: `One 100 s record of the irregular sea (seed ${P.seed})`, font: { size: 14 } },
+      xaxis: { title: "Time [s]" }, yaxis: { title: "P [kW]", domain: [0, 0.42] }, yaxis2: { title: "x [m]", domain: [0.47, 0.73] }, yaxis3: { title: "η [m]", domain: [0.78, 1] },
+      shapes: [{ ...hline(Pr / 1e3, "#c0392b", "dot"), yref: "y" }, { ...hline(Pfirm / 1e3, "#000"), yref: "y" }],
+      annotations: [{ x: 1, xref: "paper", y: Pr / 1e3, yref: "y", text: "rating", showarrow: false, xanchor: "right", yanchor: "bottom", font: { color: "#c0392b" } },
+        { x: 0, xref: "paper", y: Pfirm / 1e3, yref: "y", text: `firm average ${fmt(Pfirm)} W`, showarrow: false, xanchor: "left", yanchor: "bottom" }] });
+}
+$("b_csv").onclick = () => { if (!cache.rec) return; const { rec, eta } = cache.rec;
+  downloadCSV(`wec_irregular_seed${P.seed}.csv`, { t_s: TREC, eta_m: eta, Fexc_N: onGrid(rec.Fh), x_rated_m: rec.rated.x, xdot_rated_m_s: rec.rated.v,
+    P_rated_W: rec.rated.P, x_unlimited_m: rec.lin.x, P_unlimited_W: rec.lin.P }); };
+
+// =========================== tab 3: statistics ===========================
+function monteCarlo(d, seeds, Pr, withLin) {
+  const out = { avg: [], pk: [], avgL: [], pkL: [], atRating: 0, x2: 0, n: 0 };
+  for (const s of seeds) {
+    const Fh = synth(d.Fi, phases(s)), r = rk4(d.M, d.C_rad, d.C_pto, d.K, Fh, Pr);
+    out.avg.push(mean(r.P)); out.pk.push(maxOf(r.P));
+    for (let k = 0; k < r.P.length; k++) { if (r.P[k] >= Pr * 0.999) out.atRating++; out.x2 += r.x[k] * r.x[k]; out.n++; }
+    if (withLin) { const l = rk4(d.M, d.C_rad, d.C_pto, d.K, Fh, Infinity); out.avgL.push(mean(l.P)); out.pkL.push(maxOf(l.P)); }
+  }
+  return out;
+}
+const seedList = (base, n) => Array.from({ length: n }, (_, i) => base + i);
+function renderStats() {
+  const { M, K, Crad, Cpto, sea, Pr, Pfirm, Plin, sv } = S;
+  const mc = monteCarlo({ M, K, C_rad: Crad, C_pto: Cpto, Fi: sea.Fi }, seedList(1000, P.nmc), Pr, true);
+  const above = 1 - energyShareBelow(Pr, Plin), s2 = energyShareBelow(2 * Plin, Plin);
+  $("t_stats").innerHTML = `<table class="data"><tr><th class="l">Quantity (${P.nmc} × 100 s records)</th><th>Value</th></tr>
+    <tr><td class="l"><b>FIRM average power</b> (capped at ${sig(P.Pr)} kW, long-run, exact)</td><td><b>${fmt(Pfirm)} W</b></td></tr>
+    <tr><td class="l">Unlimited long-run average (for info: includes rare spikes)</td><td>${fmt(Plin)} W</td></tr>
+    <tr><td class="l">Share of unlimited energy delivered above the rating (excluded from firm)</td><td>${sig(100 * above, 2)} %</td></tr>
+    <tr><td class="l">Energy by power level (unlimited)</td><td>${fmt(100 * s2)} % at ≤ 2× average · ${fmt(100 * (1 - s2 - above))} % between 2× average and rating · ${sig(100 * above, 2)} % above rating</td></tr>
+    <tr><td class="l">Rated PTO: <b>median</b> 100 s record average (10–90 % range)</td><td><b>${fmt(median(mc.avg))} W</b> (${fmt(quantile(mc.avg, 0.1))}–${fmt(quantile(mc.avg, 0.9))})</td></tr>
+    <tr><td class="l">Rated PTO: median 100 s peak (10–90 % range)</td><td>${fmt(median(mc.pk))} W (${fmt(quantile(mc.pk, 0.1))}–${fmt(quantile(mc.pk, 0.9))})</td></tr>
+    <tr><td class="l">Unlimited PTO: median 100 s peak (median peak / average)</td><td>${fmt(median(mc.pkL))} W (${sig(median(mc.pkL) / Plin, 2)}×)</td></tr>
+    <tr><td class="l">Rated PTO: time spent at the rating · significant heave 4σx</td><td>${sig(100 * mc.atRating / mc.n, 2)} % · ${sig(4 * Math.sqrt(mc.x2 / mc.n), 3)} m</td></tr></table>`;
+  const histo = (id, a, b, title, xl, lines) => plot(id, [
+      { x: b, type: "histogram", name: "unlimited", opacity: 0.55, nbinsx: 30, marker: { color: "#7f8c8d" } },
+      { x: a, type: "histogram", name: "rated", opacity: 0.6, nbinsx: 30, marker: { color: "#e67e22" } }],
+    { barmode: "overlay", title: { text: title, font: { size: 13 } }, xaxis: { title: xl }, yaxis: { title: "number of records" }, hovermode: "closest",
+      shapes: lines.map(([x, c, dsh]) => vline(x, c, dsh)), legend: { x: 1, xanchor: "right", y: 1 } });
+  histo("p_hist_avg", mc.avg, mc.avgL, `Average power per 100 s record (black: firm ${fmt(Pfirm)} W, orange: rated median)`, "record average [W]",
+    [[Pfirm, "#000", "dash"], [median(mc.avg), "#e67e22", "dot"]]);
+  histo("p_hist_pk", mc.pk, mc.pkL, "Peak power per 100 s record (red: rating)", "record peak [W]", [[Pr, "#c0392b", "dot"]]);
+  const Ls = geomspace(Plin / 100, Plin * 30, 300);
+  plot("p_share", [{ x: Ls, y: Ls.map((L) => 100 * energyShareBelow(L, Plin)), name: "share of energy" }],
+    { title: { text: "Where does the energy come from? (unlimited PTO)", font: { size: 13 } }, xaxis: { title: "instantaneous power level [W]", type: "log" },
+      yaxis: { title: "% of energy delivered below this level", range: [0, 101] }, showlegend: false,
+      shapes: [vline(Plin, "#000", "dash"), vline(Pr, "#c0392b", "dot")],
+      annotations: [{ x: Math.log10(Plin), y: 0.05, yref: "paper", text: "average", showarrow: false, xanchor: "right" }, { x: Math.log10(Pr), y: 0.05, yref: "paper", text: "rating", showarrow: false, xanchor: "left", font: { color: "#c0392b" } }] });
+  const c0 = cPtoOpt(M, K, Crad, S.wp), cs = geomspace(c0 / 20, c0 * 5, 200);
+  const sv_ = (c) => sigmas(M, Crad, c, K, sea.Fi)[0];
+  plot("p_cpto", [{ x: cs, y: cs.map((c) => firmPower(c, sv_(c), Pr)), name: "firm average" }, { x: cs, y: cs.map((c) => c * sv_(c) ** 2), name: "unlimited average", line: { dash: "dot", color: "#7f8c8d" } }],
+    { title: { text: "Irregular-sea power vs C_pto", font: { size: 13 } }, xaxis: { title: "C_pto [N·s/m]", type: "log" }, yaxis: { title: "average power [W]" },
+      shapes: [vline(Cpto, "#1f77b4"), vline(c0, "#d62728", "dot")], legend: { x: 0, y: 1 },
+      annotations: [{ x: Math.log10(Cpto), y: 1, yref: "paper", text: "current", showarrow: false, yanchor: "bottom" }, { x: Math.log10(c0), y: 0.08, yref: "paper", text: "regular-wave optimum", showarrow: false, font: { color: "#d62728" }, xanchor: "left" }] });
+}
+
+// =========================== tab 4: inverse design ===========================
+function renderInv() {
+  const { wp, Pr, sea, M, K, Crad, Cpto } = S, Pt = P.Pt, stroke = P.stroke, aspect = P.d / P.r;
+  const warn = Pt > 0.8 * Pr ? `<div class="note warn">⚠️ The target is close to the rating (${fmt(Pr)} W). The firm average saturates at the rating, so consider raising it.</div>` : "";
+  // Route A
+  const dA_r = (r) => { const b = buoy(r, aspect * r, wp), sA = makeSea(P.H, P.T, r, aspect * r);
+    return Object.assign(evaluate(b.M, b.K, b.C_rad, sA.Fi, wp, Pr, stroke), { r, d: aspect * r, Fi: sA.Fi }); };
+  const rg = linspace(0.2, 12, 240), A_ = rg.map(dA_r), PA = A_.map((e) => e.P || 0);
+  let dA = null, ia = -1;
+  for (let i = 0; i < rg.length - 1; i++) if ((PA[i] - Pt) * (PA[i + 1] - Pt) <= 0) { ia = i; break; }
+  if (ia >= 0) dA = dA_r(bisect((r) => (dA_r(r).P || 0) - Pt, rg[ia], rg[ia + 1], 1e-7));
+  plot("p_routeA", [{ x: rg, y: PA, name: "firm average" }, { x: rg, y: A_.map((e) => e.P_lin), name: "unlimited (info)", line: { dash: "dot", color: "#7f8c8d" } },
+    ...(dA ? [{ x: [dA.r], y: [dA.P], mode: "markers", marker: { size: 11, color: "#d62728" }, name: `r = ${sig(dA.r, 3)} m` }] : []),
+    { x: [P.r], y: [dA_r(P.r).P], mode: "markers", marker: { size: 10, symbol: "square", color: "#000" }, name: "current buoy" }],
+    { title: { text: `Route A: power vs buoy radius (d/r = ${sig(aspect, 3)}, stroke-limited)`, font: { size: 13 } }, xaxis: { title: "radius r [m]" },
+      yaxis: { title: "average power [W]", type: "log" }, shapes: [hline(Pt, "#d62728"), hline(Pr, "#c0392b", "dot")], hovermode: "closest", legend: { x: 1, xanchor: "right", y: 0 , yanchor: "bottom" } });
+  // Route B
+  const Mres = K / wp ** 2, dB_m = (dm) => Object.assign(evaluate(M + dm, K, Crad, sea.Fi, wp, Pr, stroke), { dM: dm, r: P.r, d: P.d, Fi: sea.Fi });
+  let dB = null, msgB = "";
+  const dmg = Mres > M ? linspace(0, Mres - M, 200) : [0], B_ = dmg.map(dB_m), PB = B_.map((e) => e.P || 0);
+  const iB = PB.indexOf(Math.max(...PB));
+  if (Mres <= M) msgB = "the hull is already at or beyond resonance (Tn ≥ wave period), so adding inertia would de-tune it.";
+  else if (Pt < PB[0]) msgB = `the target is below what the current hull already gives (${fmt(PB[0])} W). Reduce C_pto or the buoy size instead.`;
+  else if (Pt > PB[iB]) msgB = `the target exceeds the most this hull can deliver with a passive damper within the stroke limit (${fmt(PB[iB])} W). Use Route A.`;
+  else dB = dB_m(bisect((dm) => (dB_m(dm).P || 0) - Pt, 0, dmg[iB], 1e-9));
+  plot("p_routeB", [{ x: dmg.map((v) => M + v), y: PB, name: "firm average" },
+    { x: dmg.map((v) => M + v), y: B_.map((e) => 4 * e.sx), name: "4σx [m]", yaxis: "y2", line: { dash: "dot", color: "#7f8c8d" } },
+    ...(dB ? [{ x: [dB.M], y: [dB.P], mode: "markers", marker: { size: 11, color: "#d62728" }, name: `M = ${fmt(dB.M)} kg` }] : [])],
+    { title: { text: "Route B: same hull + extra inertia (K fixed)", font: { size: 13 } }, xaxis: { title: "total mass M [kg]" }, yaxis: { title: "firm average power [W]", type: "log" },
+      yaxis2: { title: "4σx [m]", overlaying: "y", side: "right", showgrid: false }, shapes: [hline(Pt, "#d62728")], hovermode: "closest",
+      legend: { x: 0, y: 1 }, margin: { l: 62, r: 55, t: 34, b: 44 } });
+  // Route C: design map
+  const n = 70, Mg = linspace(0.3 * M, 2.5 * Math.max(Mres, M), n), Kg = linspace(0.05 * K, 1.5 * K, n);
+  const Z = Kg.map(() => new Array(n).fill(NaN)), PP = Kg.map(() => new Array(n).fill(NaN)), INF = Kg.map(() => new Array(n).fill(NaN));
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const e = evaluate(Mg[i], Kg[j], Crad, sea.Fi, wp, Pr, stroke, 1e-3), best = e.P > 0 ? e.P : NaN;
+    PP[j][i] = best; Z[j][i] = isNaN(best) ? null : Math.log10(best); INF[j][i] = e.limited ? 1 : null;
+  }
+  const zs = Z.flat().filter((v) => v !== null), zmin = Math.min(...zs), zmax = Math.max(...zs);
+  const tv = [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000].filter((v) => Math.log10(v) >= zmin && Math.log10(v) <= zmax);
+  const lt = Math.log10(Pt);
+  plot("p_map", [
+    { type: "contour", x: Mg, y: Kg.map((k) => k / 1e3), z: Z, colorscale: "Viridis", ncontours: 25, contours: { coloring: "heatmap", showlines: false },
+      colorbar: { title: { text: "firm P [W]", side: "right" }, tickvals: tv.map(Math.log10), ticktext: tv.map((v) => fmt(v)) }, hovertemplate: "M %{x:,.0f} kg<br>K %{y:.1f} kN/m<br>log10 P %{z:.2f}<extra></extra>", name: "firm power" },
+    { type: "contour", x: Mg, y: Kg.map((k) => k / 1e3), z: INF.map((row) => row.map((v) => (v ? 1 : 0))), showscale: false, showlegend: true,
+      contours: { start: 0.5, end: 0.5, size: 1, coloring: "none" }, line: { color: "#000", width: 2, dash: "dot" }, hoverinfo: "skip", name: "stroke limit active inside" },
+    ...(lt >= zmin && lt <= zmax ? [{ type: "contour", x: Mg, y: Kg.map((k) => k / 1e3), z: Z.map((row) => row.map((v) => (v === null ? -9 : v))), showscale: false, showlegend: true,
+      contours: { start: lt, end: lt, size: 1, coloring: "none", showlabels: false }, line: { color: "#ff1a1a", width: 3.5 }, hoverinfo: "skip", name: "target" }] : []),
+    { x: Mg, y: Mg.map((m) => m * wp * wp / 1e3), mode: "lines", line: { color: "#fff", dash: "dash" }, name: "resonance K = Mω²" },
+    { x: [M], y: [K / 1e3], mode: "markers", marker: { symbol: "square", size: 10, color: "#000", line: { color: "#fff", width: 1 } }, name: "current" },
+    ...(dB ? [{ x: [dB.M], y: [dB.K / 1e3], mode: "markers", marker: { size: 11, color: "#d62728", line: { color: "#fff", width: 1 } }, name: "Route B" }] : [])],
+    { title: { text: `Route C: firm power over (M, K), best C_pto per point (red = ${fmt(Pt)} W target)`, font: { size: 13 } },
+      xaxis: { title: "M [kg]", range: [Mg[0], Mg[n - 1]] }, yaxis: { title: "K [kN/m]", range: [Kg[0] / 1e3, Kg[n - 1] / 1e3] }, hovermode: "closest",
+      legend: { orientation: "h", y: -0.18 }, margin: { l: 62, r: 18, t: 34, b: 90 } });
+  // example points on the target contour: for evenly spaced M columns, interpolate K where firm power crosses the target
+  const pts = [];
+  for (let i = 0; i < n; i += 1) for (let j = 0; j < n - 1; j++) {
+    const a = PP[j][i], b = PP[j + 1][i];
+    if (isFinite(a) && isFinite(b) && (a - Pt) * (b - Pt) <= 0 && a !== b) { pts.push([Mg[i], Kg[j] + (Kg[j + 1] - Kg[j]) * (Pt - a) / (b - a)]); break; }
+  }
+  const pick = pts.length ? Array.from(new Set(linspace(0, pts.length - 1, Math.min(8, pts.length)).map(Math.round))).map((i) => pts[i]) : [];
+  $("t_map").innerHTML = pick.length ? `<p style="font-size:13px"><b>Example (M, K, C) designs on the red line</b> (C_pto re-optimised with the stroke limit):</p>
+    <table class="data"><tr><th>M [kg]</th><th>K [N/m]</th><th>C_pto</th><th>C total</th><th>Tn [s]</th><th>4σx [m]</th><th>firm P [W]</th></tr>` +
+    pick.map(([m, k]) => { const e = evaluate(m, k, Crad, sea.Fi, wp, Pr, stroke);
+      return `<tr><td>${fmt(m)}</td><td>${fmt(k)}</td><td>${fmt(e.C_pto)}</td><td>${fmt(Crad + e.C_pto)}</td><td>${sig(2 * Math.PI / Math.sqrt(k / m), 3)}</td><td>${sig(4 * e.sx, 3)}</td><td>${fmt(e.P)}${e.limited ? " *" : ""}</td></tr>`; }).join("") +
+    `</table><p style="font-size:12px">* C_pto raised above its power optimum to respect the stroke limit. K is set by the waterplane area (K = ρgπr²), so a
+    different K means a different radius. Changing the radius also changes the wave force, which this map holds fixed. Use Route A for a consistent resize.</p>`
+    : `<p class="note warn">The target contour is not inside this map (map range ${fmt(10 ** zmin)}–${fmt(10 ** zmax)} W).</p>`;
+  // verification (Monte Carlo, rated PTO)
+  const designs = [["Current", { M, K, C_rad: Crad, C_pto: Cpto, Fi: sea.Fi, r: P.r, d: P.d, P: S.Pfirm, sx: S.sx }]];
+  if (dA) designs.push(["Route A (resized)", dA]); if (dB) designs.push(["Route B (tuned)", dB]);
+  const rows = designs.map(([name, d]) => { const mc = monteCarlo(d, seedList(5000, P.nmc), Pr, false); return [name, d, mc]; });
+  const desc = (name, d) => `<tr><td class="l"><b>${name}</b></td><td>${sig(d.r, 4)} / ${sig(d.d, 4)}</td><td>${fmt(d.M)}</td><td>${fmt(d.K)}</td><td>${fmt(d.C_rad)} + ${fmt(d.C_pto)}</td>
+     <td>${sig(2 * Math.PI / Math.sqrt(d.K / d.M), 3)}</td><td>${sig((d.C_rad + d.C_pto) / (2 * Math.sqrt(d.K * d.M)), 2)}</td><td><b>${fmt(d.P)}</b></td>`;
+  $("t_inv").innerHTML = warn + `<table class="data"><tr><th class="l">Design</th><th>r / d [m]</th><th>M [kg]</th><th>K [N/m]</th><th>C_rad + C_pto [N·s/m]</th><th>Tn [s]</th><th>ζ</th>
+    <th>firm avg [W]</th><th>median 100 s record, rated [W]</th><th>median peak [W]</th><th>4σx [m]</th></tr>` +
+    rows.map(([name, d, mc]) => desc(name, d) + `<td>${fmt(median(mc.avg))} (${fmt(100 * median(mc.avg) / Pt)} % of target)</td><td>${fmt(median(mc.pk))}</td>
+      <td>${sig(4 * d.sx, 3)} ${4 * d.sx > stroke * 1.001 ? "⚠️ exceeds stroke" : d.limited ? "(stroke-limited C_pto)" : "OK"}</td></tr>`).join("") + "</table>" +
+    (dA ? "" : `<p class="note warn">Route A: the target is outside what this shape reaches for r = 0.2–12 m (${fmt(Math.min(...PA))}–${fmt(Math.max(...PA))} W firm). Raise the rating or change d/r.</p>`) +
+    (dB ? "" : `<p class="note warn">Route B: ${msgB}</p>`) +
+    `<p style="font-size:12.5px">Verification: ${P.nmc} × 100 s time-domain records with the rated generator (seeds 5000+). The median record average should be near
+     or above the target. It is usually slightly above, because constant-power mode lets the buoy move more in big waves, and the firm metric deliberately does not take credit for that.</p>`;
+  const tr = [], cols = ["#000", "#1f77b4", "#e67e22"];
+  designs.forEach(([name, d], i) => { const Fh = synth(d.Fi, phases(P.seed)), r = rk4(d.M, d.C_rad, d.C_pto, d.K, Fh, Pr), t = Array.from(TREC);
+    tr.push({ x: t, y: Array.from(r.x), name: name + " x", line: { color: cols[i], width: 1 }, yaxis: "y2", legendgroup: name });
+    tr.push({ x: t, y: Array.from(r.P, (p) => p / 1e3), name: `${name}: record avg ${fmt(mean(r.P))} W`, line: { color: cols[i], width: 1 }, legendgroup: name }); });
+  plot("p_verify", tr, { grid: { rows: 2, columns: 1, pattern: "coupled", roworder: "bottom to top" }, title: { text: `Design verification in the same irregular sea (seed ${P.seed}, rated PTO)`, font: { size: 14 } },
+    xaxis: { title: "Time [s]" }, yaxis: { title: "P [kW]" }, yaxis2: { title: "x [m]" }, shapes: [{ ...hline(Pr / 1e3, "#c0392b", "dot"), yref: "y" }] });
+}
+
+Object.assign(tabRenderers, {
+  reg: renderReg, irr: renderIrr,
+  stats: () => withBusy(`Simulating ${P.nmc} × 2 records…`, renderStats),
+  inv: () => withBusy("Solving inverse design and verifying…", renderInv),
+});
+update(); initTabs();
+</script></body></html>
